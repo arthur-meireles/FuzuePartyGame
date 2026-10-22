@@ -19,10 +19,35 @@ Fotografar a etiqueta de preço, extrair os valores automaticamente, informar qu
 4. Informar quantidade (botões + / −).
 5. Item entra na lista com subtotal; total geral atualizado.
 
+## Formato de extração (baseado em etiqueta real)
+Exemplo: etiqueta amarela "REFRIG.FANTA UVA 2L FR" — Atacado a partir de 8 FR R$ 7,68; Varejo R$ 7,99; datada 21/10/2026.
+
+```json
+{
+  "produto": "REFRIG.FANTA UVA 2L FR",
+  "unidade": "FR",
+  "preco_varejo": 7.99,
+  "preco_atacado": 7.68,
+  "qtd_minima_atacado": 8,
+  "ean": "7894900051513",
+  "codigo_interno": "10851",
+  "data_etiqueta": "2026-10-21",
+  "preco_ref_atacado": { "embalagem": "1 L", "valor": 3.84 },
+  "preco_ref_varejo": { "embalagem": "1 L", "valor": 4.00 }
+}
+```
+
+Notas:
+- `unidade` é texto livre (FR, UN, CX, KG, PCT...).
+- `ean` serve de chave do produto para histórico de preços entre compras.
+- `data_etiqueta` permite avisar quando o preço pode estar desatualizado.
+- Preço por litro/kg (`preco_ref_*`) é opcional.
+- Validações: `preco_atacado < preco_varejo`; `qtd_minima_atacado` inteiro > 1; EAN com 13 dígitos. Qualquer falha destaca o campo na tela de confirmação.
+
 ## Regra de preço
-- `quantidade >= qtd_minima_atacado` → preço de atacado.
+- `quantidade >= qtd_minima_atacado` → preço de atacado **para todas as unidades**.
 - Caso contrário → preço de varejo.
-- Aviso de oportunidade: "Leve mais N e o preço cai para R$ X".
+- Aviso de oportunidade deve comparar totais, não preços unitários. Exemplo real: 7 un no varejo = R$ 55,93; 8 un no atacado = R$ 61,44. Levar 8 custa mais que levar 7. O aviso só diz "vale a pena" quando o total do atacado na quantidade mínima é menor ou igual ao total do varejo na quantidade atual; senão mostra o custo extra de levar a quantidade mínima.
 
 ## Escopo do MVP
 **Entra:** scan, confirmação editável, quantidade, lista com total, salvar lista, histórico.
