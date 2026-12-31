@@ -3,8 +3,9 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { GAMES, GAME_IDS, MAX_PLAYERS, type GameView, type RoomView } from '../../shared/types';
 import { useSession, useWakeLock, type Session } from '../net';
 import { LOGO_COLORS } from '../phone/Home';
-import { isMuted, music, play, setMuted, unlock } from '../sound';
+import { hello, hurry, music, play, setSoundMode, soundMode, unlock, type SoundMode } from '../sound';
 import { byId, Clock, Iris, Lettering, Ribbon, Star, useSeconds } from '../ui/common';
+import { GameArt } from '../ui/icons';
 import { LOOK, Mascot } from '../ui/Mascot';
 import { Film, Scene } from '../ui/Scene';
 import { store } from '../net';
@@ -61,10 +62,12 @@ export function Tv({ join }: { join: () => void }) {
 }
 
 function Toggles() {
-  const [m, setM] = useState(isMuted());
+  const [m, setM] = useState(soundMode());
+  const label = { tudo: 'Som: ligado', efeitos: 'Som: sem música', mudo: 'Som: desligado' }[m];
+  const next = ({ tudo: 'efeitos', efeitos: 'mudo', mudo: 'tudo' } as const)[m] as SoundMode;
   const [lite, setLite] = useState(document.documentElement.classList.contains('leve'));
   return <div class="toggles">
-    <button onClick={() => { unlock(); setMuted(!m); setM(!m); }}>{m ? 'Som: desligado' : 'Som: ligado'}</button>
+    <button onClick={() => { unlock(); setSoundMode(next); setM(next); play('pop'); }}>{label}</button>
     <button onClick={() => { document.documentElement.classList.toggle('leve', !lite); store.set('fuzue:leve', lite ? '0' : '1'); setLite(!lite); }}>{lite ? 'Efeitos: leves' : 'Efeitos: completos'}</button>
   </div>;
 }
@@ -75,7 +78,7 @@ function TvRoom({ code, reset }: { code: string; reset: () => void }) {
   useSounds(room);
   useEffect(() => {
     // Recarregou a página: o som volta no primeiro toque no controle.
-    const f = () => { unlock(); if (roomRef.current && roomRef.current.phase !== 'playing') music(true); };
+    const f = () => { unlock(); if (roomRef.current) music(tuneFor(roomRef.current)); };
     addEventListener('pointerdown', f, { once: true }); addEventListener('keydown', f, { once: true });
     return () => { removeEventListener('pointerdown', f); removeEventListener('keydown', f); };
   }, []);
@@ -119,7 +122,7 @@ function Qr({ url }: { url: string }) {
 /** Contagem depois que todo mundo deu o pronto. */
 function Countdown({ at, skew }: { at: number; skew: number }) {
   const n = useSeconds(at, skew);
-  useEffect(() => { play(n ? 'tick' : 'boing'); }, [n]);
+  useEffect(() => { play(n ? 'count' : 'go'); }, [n]);
   return <div class="count"><p class="script">Todo mundo pronto!</p><b key={n}>{n || 'Já!'}</b></div>;
 }
 
@@ -160,6 +163,7 @@ function Lobby({ room, s }: { room: RoomView; s: Session }) {
     <button class="arrow prev" aria-label="Jogo anterior" onClick={() => turn(-1)}>‹</button>
     <button class="arrow nextg" aria-label="Próximo jogo" onClick={() => turn(1)}>›</button>
     <section class="paper poster" key={room.gameId}>
+      <GameArt id={room.gameId} />
       <p class="script">Em cartaz · {GAME_IDS.indexOf(room.gameId) + 1} de {GAME_IDS.length}</p>
       <Lettering text={g.name.toUpperCase()} class="title" colors={['#e2402f']} />
       <p class="tag">{g.tagline}</p>
@@ -221,7 +225,11 @@ function Playing({ room, g, s }: { room: RoomView; g: GameView; s: Session }) {
     <header class="hud">
       <div class="sign"><Lettering text={GAMES[g.id].name.toUpperCase()} class="title" colors={['#f0b429']} /></div>
       <Ribbon>{UNIT[g.id]} {g.round} de {g.rounds}</Ribbon>
-      <Clock endsAt={g.endsAt} skew={s.skew} onTick={(n) => { if (n > 0 && n <= 5 && g.phase !== 'end') play('tick'); }} />
+      <Clock endsAt={g.endsAt} skew={s.skew} onTick={(n, total) => {
+        const tense = total >= 20 && g.phase !== 'end' && g.phase !== 'show';
+        hurry(tense && n <= 10 && n > 0);
+        if (tense && n > 0 && n <= 5) play(n % 2 ? 'tick' : 'tock');
+      }} />
     </header>
     <div class="arena">
       {g.id === 'forca' && <ForcaTv g={g} room={room} />}
@@ -232,8 +240,8 @@ function Playing({ room, g, s }: { room: RoomView; g: GameView; s: Session }) {
       {g.id === 'impostor' && <ImpostorTv g={g} room={room} />}
     </div>
     <footer class="strip">
-      {room.players.map((p) => <div key={p.id} class={`tab ${p.id === turn ? 'turn' : ''} ${p.online ? '' : 'off'}`} style={{ background: LOOK[p.avatar].color }}>
-        <Mascot bust kind={p.avatar} mood={!p.online ? 'triste' : p.id === turn ? 'uau' : 'feliz'} />
+      {room.players.map((p) => <div key={p.id} class={`tab ${p.id === turn ? 'turn' : ''} ${p.online ? '' : 'off'}`}>
+        <i class="medal" style={{ background: LOOK[p.avatar].color }}><Mascot bust kind={p.avatar} mood={!p.online ? 'triste' : p.id === turn ? 'uau' : 'feliz'} /></i>
         <div><strong>{p.name}</strong><b key={p.score}>{p.score}</b></div>
         {done.includes(p.id) && <span class="check" aria-label="pronto">✓</span>}
       </div>)}
@@ -248,6 +256,8 @@ function Splash({ text }: { text: string }) {
   return on ? <div class="splash"><Lettering text={text} class="logo" colors={['#fff8e4', '#f0b429']} /></div> : null;
 }
 
+const tuneFor = (r: RoomView) => (r.phase === 'playing' ? r.gameId : r.phase === 'podium' ? 'podio' : 'sala');
+
 function useSounds(room: RoomView | null) {
   const prev = useRef<RoomView | null>(null);
   useEffect(() => {
@@ -255,35 +265,43 @@ function useSounds(room: RoomView | null) {
     prev.current = b;
     if (!b) return;
     if (!a || a.phase !== b.phase) {
-      music(b.phase !== 'playing');
-      if (a) play(b.phase === 'podium' ? 'fanfare' : 'boing');
+      music(tuneFor(b));
+      if (a) play(b.phase === 'podium' ? 'cheer' : 'whoosh');
       return;
     }
-    if (b.players.length > a.players.length || b.players.filter((p) => p.ready).length > a.players.filter((p) => p.ready).length) return play('pop');
-    if (b.phase === 'lobby' && a.gameId !== b.gameId) return play('boing');
+    const fresh = b.players.filter((p) => !a.players.some((q) => q.id === p.id));
+    if (fresh.length) return hello(fresh[0].avatar);
+    const ready = (r: RoomView) => r.players.filter((p) => p.ready).length;
+    if (ready(b) > ready(a)) return play('ready');
+    if (b.phase === 'lobby' && a.gameId !== b.gameId) return play('flip');
     const g = a.game, h = b.game;
     if (!g || !h) return;
     if (g.id === 'forca' && h.id === 'forca') {
-      if (h.last && h.last.seq !== g.last?.seq) play(h.phase === 'end' ? (h.solved ? 'fanfare' : 'sting') : h.last.ok ? 'good' : 'bad');
+      if (h.last && h.last.seq !== g.last?.seq) play(h.phase === 'end' ? (h.solved ? 'cheer' : 'flyaway') : h.last.ok ? 'good' : 'piece');
+      else if (h.phase !== g.phase) play(h.phase === 'end' ? (h.solved ? 'cheer' : 'flyaway') : 'whoosh');
     } else if (g.id === 'stop' && h.id === 'stop') {
-      if (h.phase === 'draw' && g.phase !== 'draw') play('roll');
+      if (h.phase === 'draw' && g.phase !== 'draw') play('reel');
       else if (h.stoppedBy && !g.stoppedBy) play('bell');
-      else if (h.phase !== g.phase || h.review?.cat !== g.review?.cat) play('boing');
+      else if (h.phase !== g.phase) play(h.phase === 'write' ? 'go' : h.phase === 'end' ? 'fanfare' : 'page');
+      else if (h.review?.cat !== g.review?.cat) play('page');
     } else if (g.id === 'rabisco' && h.id === 'rabisco') {
-      if (h.correct.length > g.correct.length) play('good');
-      else if (h.phase !== g.phase) play(h.phase === 'end' ? 'fanfare' : 'boing');
+      if (h.phase !== g.phase) play(h.phase === 'end' ? (h.correct.length ? 'fanfare' : 'bad') : h.phase === 'draw' ? 'go' : 'whoosh');
+      else if (h.correct.length > g.correct.length) play('good');
       else if (h.feed.length && h.feed[h.feed.length - 1].seq !== g.feed[g.feed.length - 1]?.seq) play('pop');
     } else if (g.id === 'telefone' && h.id === 'telefone') {
-      if (h.show && h.show.id !== g.show?.id) play(h.show.pages.length === 1 ? 'fanfare' : 'boing');
-      else if (h.phase !== g.phase) play('boing');
-      else play('pop');
+      const likes = (v: typeof h) => v.show?.pages.reduce((n, p) => n + p.likes, 0) ?? 0;
+      if (h.show && h.show.id !== g.show?.id) play(h.show.pages.length === 1 ? 'drum' : 'page');
+      else if (h.phase !== g.phase) play('whoosh');
+      else if (likes(h) > likes(g)) play('heart');
+      else if (h.ready.length > g.ready.length) play('ready');
     } else if (g.id === 'dedo' && h.id === 'dedo') {
-      if (h.phase !== g.phase) play(h.phase === 'end' ? 'fanfare' : 'boing');
-      else if (h.voted.length > g.voted.length) play('pop');
+      if (h.phase !== g.phase) play(h.phase === 'end' ? 'drum' : 'whoosh');
+      else if (h.voted.length > g.voted.length) play('stamp');
     } else if (g.id === 'impostor' && h.id === 'impostor') {
-      if (h.phase !== g.phase) play(h.phase === 'guess' || h.phase === 'vote' ? 'sting' : h.phase === 'end' ? 'fanfare' : 'boing');
-      else if (h.clues.length > g.clues.length || h.voted.length > g.voted.length) play('pop');
+      if (h.phase !== g.phase) play(h.phase === 'guess' || h.phase === 'vote' ? 'sting' : h.phase === 'end' ? 'fanfare' : 'whoosh');
+      else if (h.voted.length > g.voted.length) play('stamp');
+      else if (h.clues.length > g.clues.length) play('pop');
     }
   }, [room]);
-  useEffect(() => () => music(false), []);
+  useEffect(() => () => music(null), []);
 }

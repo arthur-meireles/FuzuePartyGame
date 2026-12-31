@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { DedoView, ForcaView, ImpostorView, RabiscoView, RoomView, StopView, TelefoneView } from '../../shared/types';
+import { DRAW_H, DRAW_W, SHAPE } from '../../shared/types';
 import type { Session } from '../net';
+import { play } from '../sound';
 import { byId, Clock, Lettering, nameOf, Ribbon } from '../ui/common';
 import { CREAM, INK, LOOK, Mascot } from '../ui/Mascot';
-import { paintStroke, repaint } from '../ui/paint';
+import { ctx2d, paintStroke, repaint } from '../ui/paint';
 
 const Face = ({ room, id, mood }: { room: RoomView; id: string; mood?: 'feliz' | 'triste' | 'uau' | 'esperto' }) => {
   const p = byId(room, id);
@@ -142,35 +144,47 @@ export function RabiscoTv({ g, room, s }: { g: RabiscoView; room: RoomView; s: S
   useEffect(() => {
     const paint = () => cv.current && repaint(cv.current, s.drawing.drawId === g.drawId ? s.drawing.strokes : []);
     paint();
-    return s.onDraw((op) => {
-      const list = s.drawing.strokes, last = list[list.length - 1], c = cv.current?.getContext('2d');
-      if (!op || op.op === 'clear' || op.op === 'undo' || !last || !c) return paint();
+    let redo = 0;
+    const off = s.onDraw((op) => {
+      if (op) play(op.op === 'undo' || op.op === 'clear' ? 'zip' : op.op === 'start' && op.k === SHAPE.fill ? 'splash' : op.op === 'start' && op.k ? 'stamp' : 'scratch');
+      const list = s.drawing.strokes, last = list[list.length - 1], c = cv.current && ctx2d(cv.current);
+      if (!op || op.op === 'clear' || op.op === 'undo' || !last || !c) {
+        // Vários "desfazer" seguidos viram um redesenho só.
+        cancelAnimationFrame(redo);
+        redo = requestAnimationFrame(paint);
+        return;
+      }
       paintStroke(c, last, op.op === 'pts' ? (last.p.length - op.p.length) / 2 : 0);
     });
+    return () => { off(); cancelAnimationFrame(redo); };
   }, [s, g.drawId]);
   const mask: (string | null)[][] = [[]];
   for (const c of g.mask) if (c === ' ') mask.push([]); else mask[mask.length - 1].push(c);
+  const who = byId(room, g.drawer);
   return <div class="rabisco">
     <div class="board">
-      <div class="wordbar">
-        <span class="theme">{g.theme}</span>
-        <div class={`mask ${g.mask.length > 13 ? 'long' : ''}`}>{mask.map((w, i) => <span key={i}>{w.map((c, j) => <b key={j}>{c ?? ''}</b>)}</span>)}</div>
-      </div>
-      <div class="easel"><canvas ref={cv} width={1500} height={900} />
+      <div class="clip"><div class={`mask ${g.mask.length > 13 ? 'long' : ''}`}>{mask.map((w, i) => <span key={i}>{w.map((c, j) => <b key={j}>{c ?? ''}</b>)}</span>)}</div></div>
+      <span class="pricetag">{g.theme}</span>
+      <div class="easel"><canvas ref={cv} width={DRAW_W} height={DRAW_H} />
         {g.phase === 'choose' && <div class="over"><Face room={room} id={g.drawer} mood="esperto" /><p><b>{nameOf(room, g.drawer)}</b> está escolhendo o que desenhar…</p></div>}
       </div>
+      <Crayons />
     </div>
     <div class="side">
-      <div class="top"><Clock endsAt={g.endsAt} skew={s.skew} /><div><Lettering text="RABISCO" class="title" colors={['#f0b429']} /><p>Volta {g.round} de {g.rounds}</p></div></div>
-      <Ribbon class="cat">{nameOf(room, g.drawer)} no lápis</Ribbon>
+      <div class="top"><div><Lettering text="RABISCO" class="title" colors={['#f0b429']} /><p>Volta {g.round} de {g.rounds}</p></div><Clock endsAt={g.endsAt} skew={s.skew} /></div>
       {g.phase === 'end'
         ? <div class="paper list"><h2>{g.correct.length ? 'Quem acertou' : 'Ninguém acertou!'}</h2>
           {g.correct.map((c) => <div key={c.pid}><Face room={room} id={c.pid} /><span>{nameOf(room, c.pid)}</span><b>+{c.gain}</b></div>)}
           {g.drawerGain > 0 && <div><Face room={room} id={g.drawer} mood="esperto" /><span>{nameOf(room, g.drawer)}</span><b>+{g.drawerGain}</b></div>}</div>
-        : <div class="feed">{g.feed.slice(-8).map((f) => <p key={f.seq} class={f.ok ? 'ok' : ''} style={{ borderLeftColor: tint(room, f.pid) }}><b>{nameOf(room, f.pid)}</b> {f.ok ? 'acertou!' : f.text}</p>)}</div>}
+        : <><div class="artist">{who && <Mascot kind={who.avatar} mood="esperto" pose="cintura" />}<Ribbon class="cat">{nameOf(room, g.drawer)} desenha</Ribbon></div>
+          <div class="feed">{g.feed.slice(-6).map((f) => <p key={f.seq} class={f.ok ? 'ok' : ''}><i style={{ background: tint(room, f.pid) }}><Face room={room} id={f.pid} /></i><span><b>{nameOf(room, f.pid)}</b> {f.ok ? 'acertou!' : f.text}</span></p>)}</div></>}
     </div>
   </div>;
 }
+
+/** Giz de cera na calha do cavalete. */
+const Crayons = () => <svg class="crayons" viewBox="0 0 520 44" aria-hidden="true">{['#d8352a', '#f0b429', '#7aa63c', '#3f7fbf', '#8b62b3'].map((c, i) => (
+  <g key={c} transform={`translate(${i * 104} ${i % 2 ? 6 : 2}) rotate(${i % 2 ? 2 : -2})`} stroke={INK} stroke-width="4" stroke-linejoin="round"><path d="M70 8l20 6v8l-20 6z" fill={c} /><rect x="4" y="4" width="68" height="28" rx="5" fill={c} /><path d="M18 4v28M58 4v28" /></g>))}</svg>;
 
 // ---------- Sem Fio ----------
 
@@ -189,8 +203,8 @@ function Replay({ s, drawId }: { s: Session; drawId: number }) {
       let i = 0, at = 0;
       timer = setInterval(() => {
         for (let left = chunk; left > 0 && i < strokes.length;) {
-          const st = strokes[i], n = st.p.length / 2, to = Math.min(n, at + left);
-          paintStroke(c.getContext('2d')!, { ...st, p: st.p.slice(0, to * 2) }, at);
+          const st = strokes[i], n = st.p.length / 2, to = st.k ? n : Math.min(n, at + left);
+          paintStroke(ctx2d(c), { ...st, p: st.p.slice(0, to * 2) }, at);
           left -= to - at;
           if (to === n) { i++; at = 0; } else at = to;
         }
@@ -201,7 +215,7 @@ function Replay({ s, drawId }: { s: Session; drawId: number }) {
     const off = s.onDraw((op) => { if (!op) run(); });
     return () => { off(); clearInterval(timer); };
   }, [s, drawId]);
-  return <div class="easel"><canvas ref={cv} width={1200} height={720} /></div>;
+  return <div class="easel"><canvas ref={cv} width={DRAW_W} height={DRAW_H} /></div>;
 }
 
 export function TelefoneTv({ g, room, s }: { g: TelefoneView; room: RoomView; s: Session }) {

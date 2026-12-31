@@ -157,7 +157,7 @@ export class Session {
 export function applyOp(strokes: Stroke[], op: DrawOp) {
   if (op.op === 'clear') strokes.length = 0;
   else if (op.op === 'undo') strokes.pop();
-  else if (op.op === 'start') strokes.push({ c: op.c, w: op.w, p: op.p.slice() });
+  else if (op.op === 'start') strokes.push({ c: op.c, w: op.w, p: op.p.slice(), k: op.k });
   else strokes[strokes.length - 1]?.p.push(...op.p);
 }
 

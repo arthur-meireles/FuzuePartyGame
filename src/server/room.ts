@@ -29,6 +29,8 @@ export interface RoomState {
   used: Record<string, string[]>;
   podium: RoomView['podium'];
   lastActive: number;
+  /** Desde quando não há ninguém conectado (nem TV nem celular). */
+  emptyAt?: number | null;
 }
 
 /** Regras da sala, sem nada de rede: por isso dá para testar com relógio falso. */

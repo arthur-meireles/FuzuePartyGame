@@ -192,6 +192,12 @@ describe('rabisco', () => {
     expect(act(d, { a: 'draw', op: { op: 'start', c: 99, w: 0, p: [1, 1] } })).toEqual({});
     expect(act(d, { a: 'draw', op: { op: 'start', c: 1, w: 1, p: [-5, 9999] } }).draw?.op).toEqual({ op: 'start', c: 1, w: 1, p: [0, 600] });
     act(d, { a: 'draw', op: { op: 'pts', p: [10, 10, 20, 20] } });
+    const shape = (k: number, p: number[]) => act(d, { a: 'draw', op: { op: 'start', c: 1, w: 1, k, p } }).draw?.op;
+    expect(shape(2, [1, 1, 50, 50])).toEqual({ op: 'start', c: 1, w: 1, k: 2, p: [1, 1, 50, 50] });
+    expect(act(d, { a: 'draw', op: { op: 'pts', p: [9, 9] } })).toEqual({});
+    for (const [k, p] of [[2, [1, 1]], [6, [1, 1, 2, 2]], [7, [1, 1]], [-1, [1, 1]], [1.5, [1, 1]]] as const) expect(shape(k, [...p])).toBeUndefined();
+    for (let i = 0; i < 40; i++) expect(shape(6, [i, i])).toBeDefined();
+    expect(shape(6, [1, 1])).toBeUndefined();
     expect(room.drawing(null)!.strokes[0].p).toHaveLength(6);
     act(x, { a: 'guess', text: word });
     expect(score(x)).toBe(100);

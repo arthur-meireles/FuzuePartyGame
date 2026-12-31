@@ -1,4 +1,4 @@
-import { DRAW_COLORS, DRAW_H, DRAW_W, DRAW_WIDTHS, type DrawOp, type Stroke } from '../shared/types';
+import { DRAW_COLORS, DRAW_H, DRAW_W, DRAW_WIDTHS, MAX_FILLS, SHAPE, type DrawOp, type Stroke } from '../shared/types';
 import { isIndex } from './game';
 
 export interface Sketch { strokes: Stroke[]; points: number }
@@ -26,12 +26,17 @@ export function applyDraw(s: Sketch, op: DrawOp, maxPoints: number): DrawOp | nu
   if (!p || s.points + p.length / 2 > maxPoints) return null;
   if (op.op === 'start') {
     if (s.strokes.length >= MAX_STROKES || !isIndex(op.c, DRAW_COLORS) || !isIndex(op.w, DRAW_WIDTHS)) return null;
-    s.strokes.push({ c: op.c, w: op.w, p });
+    const k = op.k || 0;
+    if (!Number.isInteger(k) || k < 0 || k > SHAPE.fill) return null;
+    if (k && p.length !== (k === SHAPE.fill ? 2 : 4)) return null;
+    if (k === SHAPE.fill && s.strokes.filter((x) => x.k === k).length >= MAX_FILLS) return null;
+    const stroke: Stroke = k ? { c: op.c, w: op.w, p, k } : { c: op.c, w: op.w, p };
+    s.strokes.push(stroke);
     s.points += p.length / 2;
-    return { op: 'start', c: op.c, w: op.w, p: p.slice() };
+    return { op: 'start', ...stroke, p: p.slice() };
   }
   const cur = s.strokes[s.strokes.length - 1];
-  if (op.op !== 'pts' || !cur) return null;
+  if (op.op !== 'pts' || !cur || cur.k) return null;
   cur.p.push(...p);
   s.points += p.length / 2;
   return { op: 'pts', p };

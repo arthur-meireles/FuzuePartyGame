@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { DRAW_COLORS, DRAW_H, DRAW_W, DRAW_WIDTHS, type DedoView, type DrawOp, type ForcaView, type ImpostorView, type RabiscoView, type RoomView, type StopView, type Stroke, type TelefoneView } from '../../shared/types';
+import { DRAW_COLORS, DRAW_H, DRAW_W, DRAW_WIDTHS, MAX_FILLS, PAPER, SHAPE, type DedoView, type DrawOp, type ForcaView, type ImpostorView, type RabiscoView, type RoomView, type StopView, type Stroke, type TelefoneView } from '../../shared/types';
 import { applyOp, type Session } from '../net';
-import { byId, nameOf, useSeconds } from '../ui/common';
+import { byId, MiniClock, nameOf } from '../ui/common';
+import { Tool, type ToolIcon } from '../ui/icons';
 import { LOOK, Mascot, type Mood, type Pose } from '../ui/Mascot';
 import { norm } from '../../shared/text';
-import { paintStroke, repaint } from '../ui/paint';
+import { ctx2d, paintStroke, pickColor, repaint } from '../ui/paint';
 
 type Props<G> = { s: Session; room: RoomView; g: G };
 
@@ -96,14 +97,15 @@ export function RabiscoPad({ s, room, g }: Props<RabiscoView>) {
     const gain = mine ? g.drawerGain : hit?.gain ?? 0;
     return <Wait room={room} title={`Era ${g.word}!`} text={`+${gain} pontos`} mood={gain ? 'feliz' : 'triste'} pose={gain ? 'festa' : 'caido'} />;
   }
-  if (mine) return <Pad s={s} drawId={g.drawId} title={g.word ?? ''} endsAt={g.endsAt} note={g.correct.length ? `${g.correct.length} já acertaram` : ''} />;
+  if (mine) return <Pad s={s} drawId={g.drawId} title={g.word ?? ''} endsAt={g.endsAt} note={g.correct.length ? `${nameOf(room, g.correct[g.correct.length - 1].pid)} acertou!` : ''} />;
   if (hit) return <Wait room={room} title="Acertou!" text={`+${hit.gain} pontos. Não conte a ninguém!`} pose="festa" />;
   return <section class="pad">
     <h1 class="display">O que é isso?</h1>
-    <p class="note">Tema: <b>{g.theme}</b></p>
-    <p class="mini-word">{g.mask.map((c) => (c === ' ' ? '\u00a0\u00a0' : c ?? '_')).join(' ')}</p>
+    <div class="wordcard"><span class="themetag">{g.theme}</span><p class="mini-word">{g.mask.map((c) => (c === ' ' ? '\u00a0\u00a0' : c ?? '_')).join(' ')}</p></div>
     <Send label="Seu palpite" button="Chutar" max={30} clear onSend={(text) => s.act({ a: 'guess', text })} />
-    <Mascot kind={byId(room, room.me)!.avatar} mood="esperto" pose="cintura" class="hero" />
+    {g.feed.length ? <ul class="chat" aria-label="Palpites">{g.feed.slice(-6).reverse().map((f) => { const p = byId(room, f.pid); return <li key={f.seq} class={`${f.ok ? 'ok' : ''} ${f.pid === room.me ? 'mine' : ''}`}>
+      <i style={{ background: p && LOOK[p.avatar].color }}>{p && <Mascot bust kind={p.avatar} />}</i><span><b>{p?.name}</b>{f.ok ? 'acertou!' : f.text}</span></li>; })}</ul>
+      : <div class="drawing-now"><Mascot kind={byId(room, g.drawer)?.avatar ?? 'nuvem'} mood="esperto" pose="cintura" /><p>{nameOf(room, g.drawer)} está desenhando. Olho na TV!</p></div>}
   </section>;
 }
 
@@ -112,24 +114,26 @@ export function RabiscoPad({ s, room, g }: Props<RabiscoView>) {
  * assim funciona mesmo com a rotação automática travada.
  */
 function Pad({ s, drawId, title, endsAt, note, done }: { s: Session; drawId: number; title: string; endsAt: number; note?: string; done?: () => void }) {
-  const left = useSeconds(endsAt, s.skew);
   const cv = useRef<HTMLCanvasElement>(null);
   const strokes = useRef<Stroke[]>([]);
+  const undone = useRef<Stroke[]>([]);
+  const [tool, setTool] = useState<DrawTool>('pencil');
   const [color, setColor] = useState(0);
-  const [width, setWidth] = useState(0);
-  const pen = useRef<{ id: number; x: number; y: number } | null>(null);
+  const [width, setWidth] = useState(1);
+  const [, bump] = useState(0);
+  const pen = useRef<{ id: number; x: number; y: number; shape?: Stroke; base?: ImageData } | null>(null);
   const buf = useRef<number[]>([]);
 
   const op = (o: DrawOp) => { applyOp(strokes.current, o); s.act({ a: 'draw', op: o }); };
   const flush = () => {
-    if (!buf.current.length) return;
     // Os pontos já foram pintados aqui; só falta avisar a sala.
-    s.act({ a: 'draw', op: { op: 'pts', p: buf.current.splice(0, 400) } });
+    while (buf.current.length) s.act({ a: 'draw', op: { op: 'pts', p: buf.current.splice(0, 400) } });
   };
   useEffect(() => {
     const load = () => {
       if (s.drawing.drawId === drawId) strokes.current = s.drawing.strokes.map((x) => ({ ...x, p: x.p.slice() }));
       if (cv.current) repaint(cv.current, strokes.current);
+      bump((n) => n + 1);
     };
     load();
     const off = s.onDraw((o) => { if (!o) load(); });
@@ -144,19 +148,40 @@ function Pad({ s, drawId, title, endsAt, note, done }: { s: Session; drawId: num
       ? [f((e.clientY - r.top) / r.height, DRAW_W), f((r.right - e.clientX) / r.width, DRAW_H)]
       : [f((e.clientX - r.left) / r.width, DRAW_W), f((e.clientY - r.top) / r.height, DRAW_H)];
   };
+  const begin = (o: Extract<DrawOp, { op: 'start' }>) => {
+    flush();
+    undone.current = [];
+    op(o);
+    paintStroke(ctx2d(cv.current!), strokes.current[strokes.current.length - 1]);
+    bump((n) => n + 1);
+  };
   const down = (e: PointerEvent) => {
     if (pen.current) return;
     e.preventDefault();
-    cv.current!.setPointerCapture(e.pointerId);
     const [x, y] = at(e);
+    if (tool === 'dropper') { setColor(pickColor(cv.current!, x, y)); setTool('pencil'); return; }
+    if (tool === 'bucket') {
+      if (strokes.current.filter((k) => k.k === SHAPE.fill).length >= MAX_FILLS) return s.say('Acabou a tinta do balde!');
+      return begin({ op: 'start', c: color, w: width, k: SHAPE.fill, p: [x, y] });
+    }
+    cv.current!.setPointerCapture(e.pointerId);
     pen.current = { id: e.pointerId, x, y };
-    flush();
-    op({ op: 'start', c: color, w: width, p: [x, y] });
-    paintStroke(cv.current!.getContext('2d')!, strokes.current[strokes.current.length - 1]);
+    if (tool === 'pencil' || tool === 'eraser') return begin({ op: 'start', c: tool === 'eraser' ? PAPER : color, w: width, p: [x, y] });
+    pen.current.shape = { c: color, w: width, k: SHAPE[tool], p: [x, y, x, y] };
+    pen.current.base = ctx2d(cv.current!).getImageData(0, 0, DRAW_W, DRAW_H);
   };
   const move = (e: PointerEvent) => {
-    const p = pen.current, cur = strokes.current[strokes.current.length - 1];
-    if (!p || p.id !== e.pointerId || !cur) return;
+    const p = pen.current;
+    if (!p || p.id !== e.pointerId) return;
+    if (p.shape) {
+      const [x, y] = at(e), c = ctx2d(cv.current!);
+      p.shape.p = [p.x, p.y, x, y];
+      c.putImageData(p.base!, 0, 0);
+      paintStroke(c, p.shape);
+      return;
+    }
+    const cur = strokes.current[strokes.current.length - 1];
+    if (!cur) return;
     const from = cur.p.length / 2;
     const evs = e.getCoalescedEvents?.() ?? [];
     for (const ev of evs.length ? evs : [e]) {
@@ -166,25 +191,62 @@ function Pad({ s, drawId, title, endsAt, note, done }: { s: Session; drawId: num
       cur.p.push(x, y);
       buf.current.push(x, y);
     }
-    if (cur.p.length / 2 > from) paintStroke(cv.current!.getContext('2d')!, cur, from);
+    if (cur.p.length / 2 > from) paintStroke(ctx2d(cv.current!), cur, from);
   };
-  const up = (e: PointerEvent) => { if (pen.current?.id === e.pointerId) { flush(); pen.current = null; } };
-  const edit = (o: DrawOp) => { flush(); pen.current = null; op(o); repaint(cv.current!, strokes.current); };
+  const up = (e: PointerEvent) => {
+    const p = pen.current;
+    if (p?.id !== e.pointerId) return;
+    pen.current = null;
+    if (!p.shape) return flush();
+    ctx2d(cv.current!).putImageData(p.base!, 0, 0);
+    const [a, b, x, y] = p.shape.p;
+    if (e.type === 'pointerup' && Math.hypot(x - a, y - b) > 5) begin({ op: 'start', c: p.shape.c, w: p.shape.w, k: p.shape.k, p: p.shape.p });
+  };
+  const edit = (o: DrawOp) => {
+    if (pen.current || !strokes.current.length) return;
+    flush();
+    if (o.op === 'undo') undone.current.push(strokes.current[strokes.current.length - 1]); else undone.current = [];
+    op(o);
+    repaint(cv.current!, strokes.current);
+    bump((n) => n + 1);
+  };
+  const redo = () => {
+    const x = undone.current.pop();
+    if (!x || pen.current) return;
+    flush();
+    op({ op: 'start', c: x.c, w: x.w, k: x.k, p: x.p.slice(0, 400) });
+    for (let i = 400; i < x.p.length; i += 400) op({ op: 'pts', p: x.p.slice(i, i + 400) });
+    paintStroke(ctx2d(cv.current!), strokes.current[strokes.current.length - 1]);
+    bump((n) => n + 1);
+  };
+  const ink = DRAW_COLORS[color];
+  const paint = (i: number) => { setColor(i); if (tool === 'eraser' || tool === 'dropper') setTool('pencil'); };
 
   return <section class="studio" aria-label="Prancheta">
-    <div class="palette" role="group" aria-label="Cores">{DRAW_COLORS.map((c, i) => <button key={c} aria-label={i === DRAW_COLORS.length - 1 ? 'Borracha' : `Cor ${i + 1}`} aria-pressed={i === color} class={`${i === color ? 'on' : ''} ${i === DRAW_COLORS.length - 1 ? 'eraser' : ''}`} style={{ background: c }} onClick={() => setColor(i)} />)}</div>
+    <div class="paints">
+      <div class="palette" role="group" aria-label="Cores">{DRAW_COLORS.map((c, i) => <button key={c} aria-label={COLOR_NAMES[i]} aria-pressed={i === color} class={i === color ? 'on' : ''} onClick={() => paint(i)}><i style={{ background: c }} /></button>)}</div>
+      <div class="sizes" role="group" aria-label="Espessura">{DRAW_WIDTHS.map((w, i) => <button key={w} aria-label={`Espessura ${i + 1}`} aria-pressed={i === width} class={i === width ? 'on' : ''} onClick={() => setWidth(i)}><i style={{ width: `${6 + i * 5}px`, height: `${6 + i * 5}px`, background: tool === 'eraser' ? '#ec8fa0' : ink }} /></button>)}</div>
+    </div>
     <div class="middle">
-      <header><h1 class="display">{title}</h1>{note && <span>{note}</span>}<b class={left <= 10 ? 'panic' : ''}>{left}s</b></header>
+      <header><div class="hitnote">{note && <span key={note}>{note}</span>}</div><h1 class={`display ${title.length > 24 ? 'long' : title.length > 14 ? 'mid' : ''}`}>{title}</h1>
+        <div class="end"><MiniClock endsAt={endsAt} skew={s.skew} />{done && <button class="go" onClick={() => { flush(); done(); }}>Pronto!</button>}</div></header>
       <div class="sheetwrap"><canvas ref={cv} width={DRAW_W} height={DRAW_H} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} /></div>
     </div>
     <div class="tools">
-      {DRAW_WIDTHS.map((w, i) => <button key={w} aria-label={`Espessura ${i + 1}`} aria-pressed={i === width} class={i === width ? 'on' : ''} onClick={() => setWidth(i)}><i style={{ width: `${8 + i * 8}px`, height: `${8 + i * 8}px` }} /></button>)}
-      <button aria-label="Desfazer" onClick={() => edit({ op: 'undo' })}><svg viewBox="0 0 24 24"><path d="M9 5L4 10l5 5M4 10h10a5 5 0 0 1 0 10h-3" /></svg></button>
-      <button aria-label="Limpar tudo" onClick={() => edit({ op: 'clear' })}><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" /></svg></button>
-      {done && <button class="go" onClick={() => { flush(); done(); }}>OK</button>}
+      {TOOLS.map(([id, label]) => <button key={id} aria-label={label} aria-pressed={id === tool} class={id === tool ? 'on' : ''} onClick={() => setTool(id)}><Tool name={id} color={ink} /></button>)}
+      <button aria-label="Desfazer" disabled={!strokes.current.length} onClick={() => edit({ op: 'undo' })}><Tool name="undo" color={ink} /></button>
+      <button aria-label="Refazer" disabled={!undone.current.length} onClick={redo}><Tool name="redo" color={ink} /></button>
+      <button aria-label="Limpar tudo" disabled={!strokes.current.length} onClick={() => edit({ op: 'clear' })}><Tool name="clear" color={ink} /></button>
     </div>
   </section>;
 }
+
+type DrawTool = Exclude<ToolIcon, 'undo' | 'redo' | 'clear'>;
+const TOOLS: [DrawTool, string][] = [
+  ['pencil', 'Lápis'], ['eraser', 'Borracha'], ['bucket', 'Balde de tinta'], ['dropper', 'Conta-gotas'], ['line', 'Linha reta'],
+  ['rect', 'Retângulo'], ['oval', 'Círculo'], ['rectFill', 'Retângulo cheio'], ['ovalFill', 'Círculo cheio'],
+];
+const COLOR_NAMES = ['Preto', 'Cinza', 'Branco', 'Vermelho', 'Vinho', 'Rosa', 'Laranja', 'Amarelo', 'Amarelo-claro', 'Verde', 'Verde-escuro', 'Turquesa', 'Azul-claro', 'Azul', 'Azul-escuro', 'Roxo', 'Marrom', 'Pele'];
 
 export function TelefonePad({ s, room, g }: Props<TelefoneView>) {
   const cv = useRef<HTMLCanvasElement>(null);

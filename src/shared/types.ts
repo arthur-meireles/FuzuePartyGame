@@ -101,9 +101,11 @@ export interface StopView {
   gains: Record<string, number>;
 }
 
-export interface Stroke { c: number; w: number; p: number[] }
+/** Tipo do traço; ausente = traço livre. Formas têm dois pontos (cantos) e o balde, um. */
+export const SHAPE = { line: 1, rect: 2, rectFill: 3, oval: 4, ovalFill: 5, fill: 6 } as const;
+export interface Stroke { c: number; w: number; p: number[]; k?: number }
 export type DrawOp =
-  | { op: 'start'; c: number; w: number; p: number[] }
+  | { op: 'start'; c: number; w: number; p: number[]; k?: number }
   | { op: 'pts'; p: number[] }
   | { op: 'undo' }
   | { op: 'clear' };
@@ -234,8 +236,15 @@ export type ServerMsg =
 /** Códigos de fechamento em que o cliente não deve reconectar. */
 export const CLOSE = { replaced: 4001, noRoom: 4004, kicked: 4005, abuse: 4008 } as const;
 
-export const DRAW_COLORS = ['#1d1512', '#d8352a', '#ee7b30', '#f0b429', '#7aa63c', '#2a9d8f', '#3f7fbf', '#7d5ba6', '#ec8fa0', '#8a5a3b', '#fffdf4'];
-export const DRAW_WIDTHS = [6, 14, 32];
+export const DRAW_COLORS = [
+  '#1d1512', '#7b746c', '#fffdf4', '#d8352a', '#8e1f1a', '#ec8fa0', '#ee7b30', '#f0b429', '#f9e08a',
+  '#7aa63c', '#2f6b3a', '#2a9d8f', '#8fcbe0', '#3f7fbf', '#28407e', '#7d5ba6', '#8a5a3b', '#f3c79b',
+];
+/** Cor do papel em DRAW_COLORS: é também o que a borracha pinta. */
+export const PAPER = 2;
+export const DRAW_WIDTHS = [5, 12, 26, 56];
+/** O balde é a operação mais cara de redesenhar numa TV antiga. */
+export const MAX_FILLS = 40;
 /** Coordenadas do desenho: inteiros de 0 a DRAW_W x DRAW_H. */
 export const DRAW_W = 1000;
 export const DRAW_H = 600;
