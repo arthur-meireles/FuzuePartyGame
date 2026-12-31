@@ -1,14 +1,14 @@
 import qrcode from 'qrcode-generator';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { GAMES, MAX_PLAYERS, type GameView, type RoomView } from '../../shared/types';
+import { GAMES, GAME_IDS, MAX_PLAYERS, type GameView, type RoomView } from '../../shared/types';
 import { useSession, useWakeLock, type Session } from '../net';
 import { LOGO_COLORS } from '../phone/Home';
 import { isMuted, music, play, setMuted, unlock } from '../sound';
-import { byId, Clock, Iris, Lettering, nameOf, Ribbon, Star } from '../ui/common';
+import { byId, Clock, Iris, Lettering, Ribbon, Star, useSeconds } from '../ui/common';
 import { LOOK, Mascot } from '../ui/Mascot';
 import { Film, Scene } from '../ui/Scene';
 import { store } from '../net';
-import { ForcaTv, ImpostorTv, RabiscoTv, StopTv } from './games';
+import { DedoTv, ForcaTv, ImpostorTv, RabiscoTv, StopTv, TelefoneTv } from './games';
 
 const KEY = 'fuzue:tv';
 const saved = () => { try { return sessionStorage.getItem(KEY); } catch { return null; } };
@@ -91,8 +91,8 @@ function TvRoom({ code, reset }: { code: string; reset: () => void }) {
   return <div class={`tv scene-${scene}`}>
     <Scene name={scene} />
     <div class="stage">
-      {room.phase === 'lobby' && <Lobby room={room} />}
-      {room.phase === 'podium' && <Podium room={room} />}
+      {room.phase === 'lobby' && <Lobby room={room} s={s} />}
+      {room.phase === 'podium' && <Podium room={room} s={s} />}
       {room.phase === 'playing' && room.game && <Playing room={room} g={room.game} s={s} />}
     </div>
     {s.status === 'lost' && <div class="lost">Reconectando…</div>}
@@ -116,7 +116,36 @@ function Qr({ url }: { url: string }) {
   </svg>;
 }
 
-function Lobby({ room }: { room: RoomView }) {
+/** Contagem depois que todo mundo deu o pronto. */
+function Countdown({ at, skew }: { at: number; skew: number }) {
+  const n = useSeconds(at, skew);
+  useEffect(() => { play(n ? 'tick' : 'boing'); }, [n]);
+  return <div class="count"><p class="script">Todo mundo pronto!</p><b key={n}>{n || 'Já!'}</b></div>;
+}
+
+function readyHint(room: RoomView, min: number) {
+  const on = room.players.filter((p) => p.online), ok = on.filter((p) => p.ready).length;
+  if (!on.length) return 'Aponte a câmera do celular para o QR Code e entre!';
+  if (on.length < min) return `Faltam ${min - on.length} para jogar ${GAMES[room.gameId].name}`;
+  return `Toquem em “Estou pronto!” no celular: ${ok} de ${on.length}`;
+}
+
+function Lobby({ room, s }: { room: RoomView; s: Session }) {
+  const turn = (d: number) => {
+    const gameId = GAME_IDS[(GAME_IDS.indexOf(room.gameId) + d + GAME_IDS.length) % GAME_IDS.length];
+    s.send({ t: 'pick', gameId, rounds: GAMES[gameId].rounds.default });
+  };
+  const turnRef = useRef(turn);
+  turnRef.current = turn;
+  useEffect(() => {
+    // Setas do controle remoto trocam o jogo em cartaz.
+    const key = (e: KeyboardEvent) => {
+      const d = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
+      if (d) { e.preventDefault(); turnRef.current(d); }
+    };
+    addEventListener('keydown', key);
+    return () => removeEventListener('keydown', key);
+  }, []);
   const g = GAMES[room.gameId], url = `${location.origin}/s/${room.code}`;
   return <div class="lobby">
     <Lettering text="FUZUÊ" class="logo small" colors={LOGO_COLORS} />
@@ -128,12 +157,14 @@ function Lobby({ room }: { room: RoomView }) {
         <div class="bigcode">{Array.from(room.code).map((c, i) => <b key={i}>{c}</b>)}</div>
       </div>
     </section>
+    <button class="arrow prev" aria-label="Jogo anterior" onClick={() => turn(-1)}>‹</button>
+    <button class="arrow nextg" aria-label="Próximo jogo" onClick={() => turn(1)}>›</button>
     <section class="paper poster" key={room.gameId}>
-      <p class="script">Em cartaz</p>
+      <p class="script">Em cartaz · {GAME_IDS.indexOf(room.gameId) + 1} de {GAME_IDS.length}</p>
       <Lettering text={g.name.toUpperCase()} class="title" colors={['#e2402f']} />
       <p class="tag">{g.tagline}</p>
       <ol>{g.how.map((h) => <li key={h}>{h}</li>)}</ol>
-      <p class="foot">{room.rounds} {room.rounds === 1 ? g.rounds.label.replace(/s$/, '') : g.rounds.label} · a partir de {g.min} jogadores</p>
+      <p class="foot">{room.rounds} {room.rounds === 1 ? g.rounds.label.replace(/s$/, '') : g.rounds.label} · {room.gameId === 'rabisco' ? `tema: ${room.theme}` : `a partir de ${g.min} jogadores`}</p>
     </section>
     <div class="cast">
       {Array.from({ length: MAX_PLAYERS }, (_, i) => {
@@ -141,16 +172,17 @@ function Lobby({ room }: { room: RoomView }) {
         return p ? <figure key={p.id} class={`in ${p.online ? '' : 'off'}`}>
           <Mascot kind={p.avatar} pose={(['aceno', 'festa', 'cintura', 'parado'] as const)[i % 4]} />
           <figcaption style={{ background: LOOK[p.avatar].color }}>{p.name}{p.stars > 0 && <em><Star />{p.stars}</em>}</figcaption>
-          {p.id === room.hostId && <span class="hostmark">anfitrião</span>}
+          {p.ready ? <span class="hostmark ok">pronto!</span> : p.id === room.hostId && <span class="hostmark">anfitrião</span>}
         </figure> : <figure key={i} class="empty"><span>?</span></figure>;
       })}
     </div>
-    <p class="hint">{room.players.length === 0 ? 'Quem entrar primeiro comanda a festa' : `${nameOf(room, room.hostId)} escolhe o jogo no celular`}</p>
+    <p class="hint">{readyHint(room, g.min)}</p>
+    {room.startsAt && <Countdown at={room.startsAt} skew={s.skew} />}
     <Toggles />
   </div>;
 }
 
-function Podium({ room }: { room: RoomView }) {
+function Podium({ room, s }: { room: RoomView; s: Session }) {
   const rows = (room.podium ?? []).map((r) => ({ ...r, p: byId(room, r.pid)! })).filter((r) => r.p);
   const top = rows.slice(0, 3), rest = rows.slice(3), order = [top[1], top[0], top[2]].filter(Boolean);
   return <div class="podium">
@@ -163,11 +195,13 @@ function Podium({ room }: { room: RoomView }) {
       </div>)}
     </div>
     <div class="rest">{rest.map((r) => <div key={r.pid} class="ticket"><Mascot bust kind={r.p.avatar} mood="triste" /><span>{r.place}º {r.p.name}</span><b>{r.score}</b></div>)}</div>
-    <p class="hint">{nameOf(room, room.hostId)} decide o que vem agora</p>
+    <p class="hint">Mais uma? Todo mundo pronto e recomeça!</p>
+    <button class="btn yellow again" autofocus onClick={() => s.send({ t: 'lobby' })}>Trocar de jogo</button>
+    {room.startsAt && <Countdown at={room.startsAt} skew={s.skew} />}
   </div>;
 }
 
-const UNIT: Record<GameView['id'], string> = { forca: 'Palavra', stop: 'Letra', rabisco: 'Volta', impostor: 'Rodada' };
+const UNIT: Record<GameView['id'], string> = { forca: 'Palavra', stop: 'Letra', rabisco: 'Volta', impostor: 'Rodada', telefone: 'Rodada', dedo: 'Pergunta' };
 
 /** Marca, no rodapé, de quem é a vez e quem já fez sua parte. */
 function marks(g: GameView): { turn: string | null; done: string[] } {
@@ -175,13 +209,15 @@ function marks(g: GameView): { turn: string | null; done: string[] } {
     case 'forca': return { turn: g.turn, done: [] };
     case 'stop': return { turn: g.phase === 'write' ? g.stoppedBy : null, done: g.review ? g.review.ready : [] };
     case 'rabisco': return { turn: g.drawer, done: g.correct.map((c) => c.pid) };
+    case 'telefone': return { turn: g.show ? g.show.pages[g.show.pages.length - 1].pid : null, done: g.ready };
+    case 'dedo': return { turn: null, done: g.phase === 'vote' ? g.voted : [] };
     case 'impostor': return { turn: g.turn, done: g.phase === 'vote' ? g.voted : g.ready };
   }
 }
 
 function Playing({ room, g, s }: { room: RoomView; g: GameView; s: Session }) {
   const { turn, done } = marks(g);
-  return <div class="play">
+  return <div class={`play play-${g.id}`}>
     <header class="hud">
       <div class="sign"><Lettering text={GAMES[g.id].name.toUpperCase()} class="title" colors={['#f0b429']} /></div>
       <Ribbon>{UNIT[g.id]} {g.round} de {g.rounds}</Ribbon>
@@ -191,6 +227,8 @@ function Playing({ room, g, s }: { room: RoomView; g: GameView; s: Session }) {
       {g.id === 'forca' && <ForcaTv g={g} room={room} />}
       {g.id === 'stop' && <StopTv g={g} room={room} />}
       {g.id === 'rabisco' && <RabiscoTv g={g} room={room} s={s} />}
+      {g.id === 'telefone' && <TelefoneTv g={g} room={room} s={s} />}
+      {g.id === 'dedo' && <DedoTv g={g} room={room} />}
       {g.id === 'impostor' && <ImpostorTv g={g} room={room} />}
     </div>
     <footer class="strip">
@@ -221,7 +259,7 @@ function useSounds(room: RoomView | null) {
       if (a) play(b.phase === 'podium' ? 'fanfare' : 'boing');
       return;
     }
-    if (b.players.length > a.players.length) return play('pop');
+    if (b.players.length > a.players.length || b.players.filter((p) => p.ready).length > a.players.filter((p) => p.ready).length) return play('pop');
     if (b.phase === 'lobby' && a.gameId !== b.gameId) return play('boing');
     const g = a.game, h = b.game;
     if (!g || !h) return;
@@ -235,6 +273,13 @@ function useSounds(room: RoomView | null) {
       if (h.correct.length > g.correct.length) play('good');
       else if (h.phase !== g.phase) play(h.phase === 'end' ? 'fanfare' : 'boing');
       else if (h.feed.length && h.feed[h.feed.length - 1].seq !== g.feed[g.feed.length - 1]?.seq) play('pop');
+    } else if (g.id === 'telefone' && h.id === 'telefone') {
+      if (h.show && h.show.id !== g.show?.id) play(h.show.pages.length === 1 ? 'fanfare' : 'boing');
+      else if (h.phase !== g.phase) play('boing');
+      else play('pop');
+    } else if (g.id === 'dedo' && h.id === 'dedo') {
+      if (h.phase !== g.phase) play(h.phase === 'end' ? 'fanfare' : 'boing');
+      else if (h.voted.length > g.voted.length) play('pop');
     } else if (g.id === 'impostor' && h.id === 'impostor') {
       if (h.phase !== g.phase) play(h.phase === 'guess' || h.phase === 'vote' ? 'sting' : h.phase === 'end' ? 'fanfare' : 'boing');
       else if (h.clues.length > g.clues.length || h.voted.length > g.voted.length) play('pop');

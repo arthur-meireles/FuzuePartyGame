@@ -12,6 +12,15 @@ export const LOOK: Record<AvatarId, { name: string; color: string; dark: string;
   radio: { name: 'Rádio', color: '#2fa597', dark: '#1f7a70', shoe: '#d8352a' },
   estrela: { name: 'Estrela', color: '#f08336', dark: '#c96020', shoe: '#7d5ba6' },
   flor: { name: 'Flor', color: '#f093a7', dark: '#cf6a83', shoe: '#7aa63c' },
+  // Turma dos games: arquétipos originais, sem copiar personagem de jogo nenhum.
+  controle: { name: 'Controle', color: '#7186dd', dark: '#4d60b0', shoe: '#e2402f' },
+  cartucho: { name: 'Cartucho', color: '#c9b08a', dark: '#9d8460', shoe: '#5b5f8a' },
+  dado: { name: 'Dado', color: '#f6e6b8', dark: '#d3bd83', shoe: '#e2402f' },
+  fantasma: { name: 'Fantasma', color: '#e6eef2', dark: '#b3c3cc', shoe: '#8b62b3' },
+  robo: { name: 'Robô', color: '#d08d5c', dark: '#a5673a', shoe: '#5f6d73' },
+  cavaleiro: { name: 'Cavaleiro', color: '#b4bfc8', dark: '#84919c', shoe: '#6b5140' },
+  mago: { name: 'Mago', color: '#4f78cf', dark: '#35569c', shoe: '#f0b429' },
+  monstrinho: { name: 'Monstrinho', color: '#7fd0a0', dark: '#4fa274', shoe: '#ee7b30' },
 };
 
 export type Mood = 'feliz' | 'triste' | 'uau' | 'esperto';
@@ -68,10 +77,56 @@ function Head({ kind }: { kind: AvatarId }) {
       ))}
       <circle cx="100" cy="97" r="45" fill="#f8cf62" {...body} />
     </>;
+    case 'controle': return <>
+      <path d="M100 46q0-20 16-24t14-20" {...line} stroke-width={6} />
+      <path d="M52 48h96c24 0 34 30 38 62 4 34-22 46-40 24l-10-12H64l-10 12c-18 22-44 10-40-24 4-32 14-62 38-62z" {...c} />
+      <path d="M34 80h9v-9h10v9h9v10h-9v9H43v-9h-9z" fill={INK} />
+      <circle cx="150" cy="76" r="7" fill="#f0b429" stroke={INK} stroke-width="3" /><circle cx="163" cy="91" r="7" fill="#e2402f" stroke={INK} stroke-width="3" />
+    </>;
+    case 'cartucho': return <>
+      <path d="M46 34h108v14h8v108h-24v-10H62v10H38V48h8z" {...c} />
+      <path d="M58 20h84M58 27h84" {...line} stroke={dark} />
+      <rect x="54" y="50" width="92" height="88" rx="10" fill="#f8d774" stroke={INK} stroke-width="5" />
+      <path d="M54 66q0-16 14-16h64q14 0 14 16z" fill="#e2402f" stroke={INK} stroke-width="5" />
+    </>;
+    case 'dado': return <>
+      <path d="M56 40l14-16h84l12 14v88l-14 14z" fill={dark} {...body} />
+      <rect x="38" y="38" width="116" height="116" rx="24" {...c} />
+      {[[56, 56], [136, 56], [56, 138], [136, 138]].map(([x, y]) => <circle key={`${x}${y}`} cx={x} cy={y} r="8" fill="#e2402f" />)}
+    </>;
+    case 'fantasma': return <>
+      <path d="M100 24c-42 0-60 34-60 76v56c10 8 18-6 28 0s14 6 22 0 16-6 24 0 16 4 22 0 16 8 24 0v-56c0-42-18-76-60-76z" {...c} />
+      <path d="M58 74q8-28 30-34" {...line} stroke="#fff" />
+    </>;
+    case 'robo': return <>
+      <path d="M100 42V20" {...line} stroke-width={7} /><circle cx="100" cy="14" r="10" fill="#f0b429" {...body} stroke-width={5} />
+      <rect x="28" y="78" width="16" height="36" rx="6" fill="#5f6d73" {...body} stroke-width={5} /><rect x="156" y="78" width="16" height="36" rx="6" fill="#5f6d73" {...body} stroke-width={5} />
+      <rect x="42" y="42" width="116" height="112" rx="16" {...c} />
+      {[[54, 54], [146, 54], [54, 142], [146, 142]].map(([x, y]) => <circle key={`${x}${y}`} cx={x} cy={y} r="4.5" fill={dark} stroke={INK} stroke-width="2.5" />)}
+    </>;
+    case 'cavaleiro': return <>
+      <path d="M100 34c-6-34 34-44 58-22-10 0-14 4-12 10 8 0 12 6 12 12-22-8-38-6-58 0z" fill="#e2402f" {...body} stroke-width={5} />
+      <path d="M100 32c-42 0-62 28-62 66v44c0 10 24 16 62 16s62-6 62-16V98c0-38-20-66-62-66z" {...c} />
+      <path d="M52 78q48-22 96 0v44q-48 24-96 0z" fill="#f3cfa4" stroke={INK} stroke-width="5" stroke-linejoin="round" />
+      <path d="M100 32v34" {...line} stroke={dark} /><path d="M54 138h4M78 146h4M118 146h4M142 138h4" {...line} stroke={dark} />
+    </>;
+    case 'mago': return <>
+      <circle cx="100" cy="102" r="48" fill="#f3cfa4" {...body} />
+      <path d="M54 110c-10 30 12 58 46 62 34-4 56-32 46-62-8 14-20 10-28 8-8 6-28 6-36 0-8 2-20 6-28-8z" fill="#fffdf4" {...body} stroke-width={5} />
+      <path d="M28 76c18-10 28-14 38-16C74 30 92 4 132-6c-6 12-8 18-6 26 6 16 8 28 10 40 12 2 24 8 36 16-40 16-104 16-144 0z" {...c} />
+      <path d="M96 24l4 8 9 1-7 6 2 9-8-5-8 5 2-9-7-6 9-1z" fill="#f0b429" stroke={INK} stroke-width="3" />
+    </>;
+    case 'monstrinho': return <>
+      <path d="M60 52C40 48 34 30 40 14c10 12 24 14 36 22zM140 52c20-4 26-22 20-38-10 12-24 14-36 22z" fill="#f8e8c0" {...body} />
+      <path d="M100 34c-44 0-62 32-60 74l-10 10 14 4-4 16 16-2 4 16 16-8 24 14 24-14 16 8 4-16 16 2-4-16 14-4-10-10c2-42-16-74-60-74z" {...c} />
+      <path d="M92 48l8 10 8-10" {...line} stroke={dark} />
+    </>;
   }
 }
 
-const FACE_Y: Record<AvatarId, number> = { tomate: 98, abacaxi: 96, cacto: 94, nuvem: 108, cogumelo: 116, radio: 98, estrela: 98, flor: 90 };
+const SMALL_FACE: AvatarId[] = ['cogumelo', 'flor', 'cartucho', 'controle', 'cavaleiro', 'mago'];
+const FACE_Y: Record<AvatarId, number> = { tomate: 98, abacaxi: 96, cacto: 94, nuvem: 108, cogumelo: 116, radio: 98, estrela: 98, flor: 90,
+  controle: 84, cartucho: 94, dado: 96, fantasma: 88, robo: 96, cavaleiro: 98, mago: 98, monstrinho: 96 };
 
 function Eye({ x, mood, lid }: { x: number; mood: Mood; lid: string }) {
   return <g>
@@ -84,8 +139,8 @@ function Eye({ x, mood, lid }: { x: number; mood: Mood; lid: string }) {
 }
 
 function Face({ kind, mood }: { kind: AvatarId; mood: Mood }) {
-  const lid = kind === 'cogumelo' ? '#dfc08c' : kind === 'flor' ? '#e0ac35' : LOOK[kind].dark;
-  return <g transform={`translate(100 ${FACE_Y[kind]}) scale(${kind === 'cogumelo' || kind === 'flor' ? 0.84 : 1})`}>
+  const lid = kind === 'cogumelo' || kind === 'cavaleiro' || kind === 'mago' ? '#d9ae7c' : kind === 'cartucho' ? '#d8a93e' : kind === 'flor' ? '#e0ac35' : LOOK[kind].dark;
+  return <g transform={`translate(100 ${FACE_Y[kind]}) scale(${SMALL_FACE.includes(kind) ? 0.84 : 1})`}>
     <g class="blink"><Eye x={-15} mood={mood} lid={lid} /><Eye x={15} mood={mood} lid={lid} /></g>
     {mood === 'triste' && <path d="M-32 -24l16-8M32 -24l-16-8" {...line} />}
     <ellipse cx="0" cy="17" rx="7" ry="5" fill={INK} />

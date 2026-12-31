@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { WORDS } from '../src/server/content';
+import { DRAW_THEMES, WORDS } from '../src/server/content';
 import { Room } from '../src/server/room';
 import { isClose, norm, sameWord } from '../src/shared/text';
-import { AVATARS, GAME_IDS, GAMES, type GameAction, type GameId, type RoomView } from '../src/shared/types';
+import { AVATARS, GAME_IDS, GAMES, THEMES, type GameAction, type GameId, type RoomView } from '../src/shared/types';
 
 function rand(seed: number) {
   return () => {
@@ -52,7 +52,35 @@ describe('sala', () => {
     expect(room.join('novo', AVATARS[0])).toMatch(/personagem/);
     expect(room.join('   ', AVATARS[7])).toMatch(/apelido/);
     expect(typeof room.join('J7', AVATARS[7])).toBe('object');
-    expect(room.join('J8', AVATARS[0])).toMatch(/cheia/);
+    expect(room.join('J8', AVATARS[8])).toMatch(/cheia/);
+  });
+
+  it('todos prontos: conta e começa sozinho; quem chega ou desiste cancela', () => {
+    const { room, ids: [a, b], clock } = setup(2);
+    const ready = (id: string, on = true) => room.handle(id, { t: 'ready', on });
+    ready(a);
+    expect(room.view(null).startsAt).toBeNull();
+    ready(b);
+    expect(room.view(null).startsAt).toBe(clock.now + 4000);
+    ready(b, false);
+    expect(room.view(null).startsAt).toBeNull();
+    ready(b);
+    const c = room.join('Novo', AVATARS[9]);
+    expect(room.view(null).startsAt).toBeNull();
+    ready((c as { id: string }).id);
+    clock.now += 4000;
+    expect(room.tick()).toBe(true);
+    expect(room.s.phase).toBe('playing');
+    expect(room.s.players.every((p) => !p.ready)).toBe(true);
+  });
+
+  it('trocar de jogo desfaz os prontos', () => {
+    const { room, ids: [a, b] } = setup(2);
+    room.handle(b, { t: 'ready', on: true });
+    room.command({ t: 'pick', gameId: 'stop', rounds: 3 });
+    expect(room.s.players[1].ready).toBe(false);
+    room.handle(a, { t: 'ready', on: true });
+    expect(room.view(null).startsAt).toBeNull();
   });
 
   it('anfitrião passa adiante ao cair e retoma ao voltar', () => {
@@ -162,9 +190,9 @@ describe('rabisco', () => {
     for (const v of [null, x, y]) expect(view(room, 'rabisco', v).word).toBeNull();
     expect(act(x, { a: 'draw', op: { op: 'start', c: 0, w: 0, p: [1, 1] } })).toEqual({});
     expect(act(d, { a: 'draw', op: { op: 'start', c: 99, w: 0, p: [1, 1] } })).toEqual({});
-    expect(act(d, { a: 'draw', op: { op: 'start', c: 1, w: 1, p: [-5, 9999] } }).draw?.op).toEqual({ op: 'start', c: 1, w: 1, p: [0, 750] });
+    expect(act(d, { a: 'draw', op: { op: 'start', c: 1, w: 1, p: [-5, 9999] } }).draw?.op).toEqual({ op: 'start', c: 1, w: 1, p: [0, 600] });
     act(d, { a: 'draw', op: { op: 'pts', p: [10, 10, 20, 20] } });
-    expect(room.drawing()!.strokes[0].p).toHaveLength(6);
+    expect(room.drawing(null)!.strokes[0].p).toHaveLength(6);
     act(x, { a: 'guess', text: word });
     expect(score(x)).toBe(100);
     expect(view(room, 'rabisco', x).word).toBe(word);
@@ -233,6 +261,57 @@ describe('impostor', () => {
   });
 });
 
+describe('sem fio', () => {
+  it('cada caderno passa por pessoas diferentes e a TV só vê no fim', () => {
+    for (const n of [3, 5, 8]) {
+      const { room, ids, start, act, g, expire, score } = setup(n);
+      start('telefone');
+      ids.forEach((id, i) => act(id, { a: 'write', text: `segredo${i}` }));
+      expect(g().phase).toBe('draw');
+      expect(JSON.stringify(room.view(null))).not.toContain('segredo');
+      expect(room.drawing(null)).toBeNull();
+      const prompts = ids.map((id, i) => {
+        const p = view(room, 'telefone', id).task!.prompt!;
+        expect(p).not.toBe(`segredo${i}`);
+        act(id, { a: 'draw', op: { op: 'start', c: i, w: 0, p: [i, i] } });
+        return p;
+      });
+      expect(new Set(prompts).size).toBe(n);
+      ids.forEach((id) => act(id, { a: 'ready' }));
+      expect(g().phase).toBe('guess');
+      // Recebe o desenho de outra pessoa, nunca o próprio.
+      ids.forEach((id, i) => expect(room.drawing(id)!.strokes[0].c).not.toBe(i));
+      while (g().phase !== 'show') expire();
+      for (const b of g().books) expect(new Set(b.map((e: any) => e.pid)).size).toBe(b.length);
+      const sh = view(room, 'telefone', null).show!, author = sh.pages[0].pid, fan = ids.find((i) => i !== author)!;
+      act(author, { a: 'like', id: sh.id });
+      act(fan, { a: 'like', id: sh.id });
+      act(fan, { a: 'like', id: sh.id });
+      expect(score(author)).toBe(10);
+    }
+  });
+});
+
+it('dedo duro premia quem votou com a maioria', () => {
+  const { ids: [a, b, c], start, act, score, g } = setup(3);
+  start('dedo');
+  act(a, { a: 'vote', pid: c }); act(b, { a: 'vote', pid: c }); act(c, { a: 'vote', pid: a });
+  expect(g().phase).toBe('end');
+  expect([a, b, c].map(score)).toEqual([20, 20, 10]);
+});
+
+it('o tema escolhido vale para todos os desenhos', () => {
+  const { room, ids, expire, g } = setup(4);
+  room.command({ t: 'pick', gameId: 'rabisco', rounds: 2, theme: 'Animais' });
+  room.handle(ids[0], { t: 'start' });
+  while (room.s.phase === 'playing') {
+    expect(view(room, 'rabisco', null).theme).toBe('Animais');
+    for (const o of g().options) expect(DRAW_THEMES.Animais).toContain(o);
+    expire();
+  }
+  expect(Object.keys(DRAW_THEMES).sort()).toEqual(THEMES.slice(1).sort());
+});
+
 it('toda categoria tem palavras suficientes e sem repetição', () => {
   const all = Object.values(WORDS).flat().map(norm);
   expect(new Set(all).size).toBe(all.length);
@@ -256,13 +335,13 @@ describe.each(GAME_IDS)('caos em %s', (gameId) => {
         else if (k < 0.16) room.setOnline(pid, true);
         else if (k < 0.2) t.expire();
         else {
-          const a = pick(['letter', 'solve', 'draft', 'stop', 'challenge', 'ready', 'choose', 'draw', 'guess', 'clue', 'vote', 'next', 'zzz']);
+          const a = pick(['letter', 'solve', 'draft', 'stop', 'challenge', 'ready', 'choose', 'draw', 'guess', 'clue', 'vote', 'write', 'like', 'next', 'zzz']);
           const j = () => pick([...junk, pid, pick(room.s.players).id, 'ABCDEFGHIJ'[Math.floor(r() * 10)]] as unknown[]);
           room.handle(pid, { t: 'act', act: { a, l: j(), text: j(), answers: j(), pid: j(), cat: j(), i: j(), op: pick([j(), { op: 'start', c: j(), w: j(), p: [1, 2] }, { op: 'pts', p: j() }]) } as never });
         }
         // O estado precisa sobreviver à gravação, e toda fase precisa de prazo.
         if (room.s.phase === 'playing') expect(room.s.wakeAt).not.toBeNull();
-        for (const v of [null, ...room.s.players.map((p) => p.id)]) JSON.stringify(room.view(v));
+        for (const v of [null, ...room.s.players.map((p) => p.id)]) { JSON.stringify(room.view(v)); room.drawing(v); }
       }
       expect(['podium', 'lobby']).toContain(room.s.phase);
       for (const p of room.s.players) expect(Number.isFinite(p.score)).toBe(true);

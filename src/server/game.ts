@@ -2,7 +2,7 @@ import type { GameAction, GameView } from '../shared/types';
 
 export interface Player {
   id: string; token: string; name: string; avatar: import('../shared/types').AvatarId;
-  score: number; stars: number; online: boolean;
+  score: number; stars: number; online: boolean; ready: boolean;
 }
 
 export interface ActResult {
@@ -21,6 +21,7 @@ export interface Ctx {
   now: number;
   rng: () => number;
   rounds: number;
+  theme: string;
   players: Player[];
   online(): Player[];
   isHost(pid: string): boolean;
@@ -42,6 +43,8 @@ export interface Game<S> {
   timeout(ctx: Ctx, s: S): void;
   /** Alguém saiu, caiu ou foi removido. */
   left(ctx: Ctx, s: S, pid: string, removed: boolean): void;
+  /** Desenho que este aparelho precisa ter; reenviado quando `drawId` muda. */
+  sketch?(s: S, viewer: string | null): { drawId: number; strokes: import('../shared/types').Stroke[] } | null;
   /** `viewer` null é a TV: nunca incluir segredo. */
   view(ctx: Ctx, s: S, viewer: string | null): GameView;
 }

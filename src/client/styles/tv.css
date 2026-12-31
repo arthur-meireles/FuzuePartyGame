@@ -108,8 +108,8 @@
 
 /* --- forca --- */
 .forca { display: grid; grid-template-columns: 46rem 1fr; grid-gap: 3rem; }
-.gallows { height: 56rem; width: 46rem; }
-.swing { transform-origin: 230px 50px; animation: swing 1.8s ease-in-out infinite alternate; }
+.gallows { height: 58rem; width: 46rem; }
+.swing { transform-origin: 230px 90px; animation: swing 1.8s ease-in-out infinite alternate; }
 @keyframes swing { from { transform: rotate(-4deg); } to { transform: rotate(4deg); } }
 .forca .side { display: grid; align-content: space-evenly; justify-items: center; }
 .word { font-family: var(--display); text-align: center; line-height: 1.35; }
@@ -145,16 +145,21 @@
 .ticket b { font: 400 3rem/1 var(--display); color: var(--red); }
 
 /* --- rabisco --- */
-.rabisco { display: grid; grid-template-columns: 78rem 1fr; grid-gap: 5rem; }
-.easel { position: relative; width: 77.6rem; height: 58.2rem; border: 1.4rem solid #a8622f; outline: 0.5rem solid var(--ink); border-radius: 0.6rem; box-shadow: inset 0 0 0 0.4rem var(--ink), 0 1.4rem 0 0.4rem rgba(29, 21, 18, 0.7); background: #fffdf4; }
+.play-rabisco .hud { display: none; } .play-rabisco .arena { left: 3.4rem; right: 3.4rem; top: 2.2rem; bottom: 13.8rem; }
+.rabisco { display: grid; grid-template-columns: 107rem 1fr; grid-gap: 3.4rem; }
+.wordbar { height: 8.4rem; margin-bottom: 1.4rem; display: grid; grid-template-columns: auto 1fr; align-items: center; background: var(--cream); border: 0.5rem solid var(--ink); border-radius: 1.6rem; box-shadow: 0 0.6rem 0 var(--ink); }
+.theme { font-weight: 800; } .wordbar .theme { background: var(--teal); color: var(--cream); font-size: 2.2rem; padding: 0 1.8rem; height: 100%; display: grid; align-items: center; border-radius: 1rem 0 0 1rem; border-right: 0.4rem solid var(--ink); }
+.easel { position: relative; background: #fffdf4; border: 1.1rem solid #a8622f; outline: 0.5rem solid var(--ink); box-shadow: inset 0 0 0 0.4rem var(--ink), 0 1.3rem 0 0.4rem rgba(29, 21, 18, 0.6); }
+.board .easel { width: 106rem; height: 62.5rem; margin: 0 auto; }
 .easel canvas { display: block; width: 100%; height: 100%; }
+.rabisco .top { display: grid; grid-template-columns: 11rem 1fr; align-items: center; grid-gap: 1.4rem; width: 100%; } .rabisco .top .clock { width: 11rem; } .rabisco .top .clock b { top: 3.6rem; font-size: 3.5rem; } .rabisco .top .title { font-size: 4rem; } .rabisco .top p { font-weight: 800; margin-top: 0.8rem; }
 .over { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: grid; align-content: center; justify-items: center; font-size: 3rem; text-align: center; grid-gap: 2rem; } .over .mascot { width: 22rem; }
-.rabisco .side { display: grid; grid-template-rows: auto auto 1fr; grid-gap: 2.6rem; justify-items: center; }
-.rabisco .cat { font-size: 2.5rem; white-space: nowrap; }
-.mask { font: 400 5rem/1.3 var(--display); text-align: center; } .mask.long { font-size: 3.6rem; }
+.rabisco .side { min-width: 0; display: grid; grid-template-rows: auto auto 1fr; grid-gap: 1.8rem; justify-items: center; }
+.rabisco .cat { font-size: 2rem; white-space: nowrap; }
+.mask { font: 400 4.4rem/1.3 var(--display); text-align: center; } .mask.long { font-size: 3.6rem; }
 .mask span { display: inline-block; margin: 0 0.35em; } .mask b { display: inline-block; font-weight: 400; min-width: 0.85em; height: 1.25em; margin: 0 0.07em; border-bottom: 0.1em solid var(--ink); vertical-align: bottom; }
 .feed { width: 100%; align-self: end; display: grid; grid-gap: 0.9rem; }
-.feed p { background: var(--cream); border: 0.35rem solid var(--ink); border-left-width: 1.6rem; border-radius: 1.2rem; font-size: 2.4rem; padding: 0.25em 0.8em; animation: drop 0.3s; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.feed p { min-width: 0; background: var(--cream); border: 0.35rem solid var(--ink); border-left-width: 1.6rem; border-radius: 1.2rem; font-size: 2.4rem; padding: 0.25em 0.8em; animation: drop 0.3s; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .feed b { font-weight: 800; margin-right: 0.4em; } .feed .ok { background: #cfe3a4; }
 .list { width: 100%; padding: 2.2rem 2.6rem; align-self: start; display: grid; grid-gap: 0.4rem; } .list div { display: grid; grid-template-columns: 4.6rem 1fr auto; align-items: center; grid-gap: 1rem; font-weight: 800; font-size: 2.3rem; } .list div b { font-family: var(--display); font-weight: 400; color: var(--red); }
 
@@ -181,3 +186,25 @@ q::before, q::after { content: none; } .wait { font-size: 3rem; line-height: 0.7
 .word u { text-decoration: none; display: inline-block; font-size: 0.8em; line-height: 1.5; margin: 0 -0.2em; }
 /* Com a sala cheia são oito linhas: precisam caber acima do placar. */
 .tv .list { padding: 1.4rem 2.4rem; grid-gap: 0.1rem; } .list h2 { font-size: 2.6rem; } .list div { font-size: 2rem; line-height: 1.1; } .list .mascot { width: 3.7rem; }
+
+/* --- sala: troca de jogo e prontos --- */
+.arrow { position: absolute; z-index: 5; top: 32rem; width: 7rem; height: 7rem; border: 0.5rem solid var(--ink); border-radius: 50%; background: var(--yellow); font: 400 5rem/1 var(--display); padding: 0 0 0.6rem; box-shadow: 0 0.6rem 0 var(--ink); } .arrow.prev { left: 84.6rem; } .arrow.nextg { left: 137.4rem; } .arrow:active { transform: translateY(0.4rem); }
+.hostmark.ok { background: var(--green); color: var(--cream); font-size: 1.9rem; animation: drop 0.4s; }
+.count { position: absolute; z-index: 25; top: -20rem; right: -60rem; bottom: -20rem; left: -60rem; display: grid; align-content: center; justify-items: center; background: rgba(29, 21, 18, 0.62); color: var(--cream); } .count .script { font-size: 6rem; } .count b { font: 400 26rem/1.1 var(--display); color: var(--yellow); -webkit-text-stroke: 0.8rem var(--ink); animation: slam 0.35s; }
+.again { position: absolute; right: 3rem; top: 9rem; } .tv .again { font-size: 2.2rem; border-width: 0.4rem; }
+
+/* --- balões da forca --- */
+.gallows { overflow: visible; }
+.swing { transform-origin: 230px 490px; }
+.flyaway { animation: flyaway 6s 0.5s ease-in both; } @keyframes flyaway { 0% { transform: none; } 12% { transform: translateY(14px) scale(1.04, 0.94); } 40% { transform: translate(36px, -120px) rotate(5deg); } 70% { transform: translate(-24px, -420px) rotate(-5deg); } 100% { transform: translate(30px, -900px) rotate(4deg); } }
+
+/* --- sem fio --- */
+.telefone .line { display: grid; grid-auto-flow: column; justify-content: center; } .telefone .line .mascot { width: 15rem; } .telefone .sub { font-family: var(--script); font-size: 3rem; }
+.telefone.show { display: grid; grid-template-rows: auto 1fr auto; justify-items: center; grid-gap: 1.2rem; }
+.first { align-self: center; padding: 3rem 6rem; text-align: center; animation: drop 0.5s; } .first .mascot { width: 13rem; margin: 0 auto; } .first p { font-size: 2.6rem; } .first strong { display: block; font: 400 5.4rem/1.15 var(--display); margin-top: 1rem; }
+.pair { display: grid; grid-template-columns: 66rem 58rem; grid-gap: 4rem; align-items: center; } .pair .easel { height: 39.4rem; } .who { padding: 2.6rem; text-align: center; animation: drop 0.5s; } .who .mascot { width: 12rem; margin: 0 auto 0.6rem; } .who p { font-size: 2.6rem; } .who strong { display: block; font: 400 4rem/1.15 var(--display); color: var(--red); margin-top: 1.2rem; overflow-wrap: break-word; }
+.trail { display: grid; grid-auto-flow: column; grid-gap: 2.4rem; } .trail span { position: relative; width: 6.4rem; padding: 0.4rem; border: 0.35rem solid var(--ink); border-radius: 1.4rem; background: var(--cream); } .trail .on { background: var(--yellow); } .trail em { position: absolute; right: -1.6rem; top: -1.6rem; background: var(--red); color: var(--cream); border: 0.3rem solid var(--ink); border-radius: 9rem; font-style: normal; font-weight: 800; font-size: 1.6rem; padding: 0 0.5em; white-space: nowrap; }
+
+/* --- dedo duro --- */
+.dedo { display: grid; grid-template-rows: auto 1fr auto; justify-items: center; grid-gap: 1.4rem; } .dedo .ask { padding: 2rem 5rem; text-align: center; max-width: 130rem; animation: drop 0.5s; } .ask p { font-family: var(--script); font-size: 3rem; } .ask strong { display: block; font: 400 4.6rem/1.15 var(--display); }
+.fans { display: grid; grid-template-columns: repeat(3, 4.6rem); justify-content: center; margin-bottom: 0.6rem; } .suspects .fans .mascot, .suspects .turn .fans .mascot { width: 4.6rem; animation: drop 0.5s; } .dedo .win > .mascot { filter: drop-shadow(0 0 2rem #f7dd8d); }

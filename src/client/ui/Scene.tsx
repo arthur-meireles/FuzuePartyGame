@@ -83,7 +83,27 @@ function Beco() {
   </>;
 }
 
-const SCENES: Record<GameId | 'palco', () => preact.JSX.Element> = { palco: Palco, forca: Deserto, stop: Cidade, rabisco: Atelie, impostor: Beco };
+function Colina() {
+  return <>
+    <rect width="1600" height="900" fill="#f7b7a3" /><Rays x={800} y={620} c="#fbd0bd" o={0.8} />
+    <Cloud x={120} y={110} s={1.7} /><Cloud x={1180} y={80} s={1.5} /><Cloud x={690} y={200} s={1} />
+    <path d="M-20 600q300-150 640-40t620-30t400 10v400H-20z" fill="#9ec77f" {...S} /><path d="M-20 720q420-90 820 0t840-20v240H-20z" fill="#7aa63c" {...S} />
+    <path d="M60 190q340 130 720 0t780 0M60 240q340 130 720 0t780 0" stroke={INK} stroke-width="6" fill="none" />
+    {[60, 780, 1540].map((x) => <path key={x} d={`M${x} 720V130M${x - 60} 190h120M${x - 60} 240h120`} stroke="#7a4a28" stroke-width="18" fill="none" stroke-linecap="round" />)}
+  </>;
+}
+
+function Auditorio() {
+  return <>
+    <rect width="1600" height="900" fill="#c9476b" /><Rays x={800} y={420} c="#de6a88" o={0.8} />
+    <Boards c="#6b4a8f" d="#523672" />
+    <path d="M-20-20h1640v70q-820 90-1640 0z" fill="#3b2a5c" {...S} />
+    {Array.from({ length: 15 }, (_, i) => <circle key={i} cx={50 + i * 107} cy={82 - Math.abs(i - 7) * 4} r="17" fill={i % 2 ? '#f7dd8d' : '#f0b429'} {...S} />)}
+    {[[-20, 60], [1620, -60]].map(([x, d]) => <path key={x} d={`M${x} 200l${d} 40v480l${-d} 40z`} fill="#3b2a5c" {...S} />)}
+  </>;
+}
+
+const SCENES: Record<GameId | 'palco', () => preact.JSX.Element> = { palco: Palco, forca: Deserto, stop: Cidade, rabisco: Atelie, impostor: Beco, telefone: Colina, dedo: Auditorio };
 
 export function Scene({ name }: { name: GameId | 'palco' }) {
   const Art = SCENES[name];

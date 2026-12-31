@@ -14,6 +14,8 @@ export class RoomDO extends DurableObject<Env> {
   private room: Room | null = null;
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private alarmAt: number | null = null;
+  /** Último desenho completo enviado a cada conexão. */
+  private sent = new WeakMap<WebSocket, number>();
   private rate = new WeakMap<WebSocket, { at: number; n: number }>();
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -79,6 +81,7 @@ export class RoomDO extends DurableObject<Env> {
       return this.send(ws, { t: 'need-join', taken: room.taken(), full: room.s.players.length >= 8 });
     }
 
+    if (seat.role === 'tv' && (m.t === 'pick' || m.t === 'lobby')) return this.apply(ws, room.command(m));
     if (seat.role !== 'player' || !seat.pid) return;
 
     if (m.t === 'leave' || (m.t === 'kick' && seat.pid === room.hostId && m.pid !== seat.pid)) {
@@ -110,7 +113,6 @@ export class RoomDO extends DurableObject<Env> {
     this.room!.setOnline(pid, true);
     this.send(ws, { t: 'welcome', id: pid, token });
     await this.publish();
-    this.sendDrawing(ws);
     // Quem espera na tela de entrada precisa ver os personagens que sobraram.
     const taken = this.room!.taken();
     for (const w of this.sockets('new')) this.send(w, { t: 'need-join', taken, full: taken.length >= 8 });
@@ -169,7 +171,7 @@ export class RoomDO extends DurableObject<Env> {
   // --- envio ---
 
   private async publish() {
-    for (const w of this.ctx.getWebSockets()) if (this.seat(w).role !== 'new') this.sendState(w);
+    for (const w of this.ctx.getWebSockets()) if (this.seat(w).role !== 'new') { this.sendState(w); this.sendDrawing(w); }
     await this.save();
   }
 
@@ -178,8 +180,10 @@ export class RoomDO extends DurableObject<Env> {
   }
 
   private sendDrawing(ws: WebSocket) {
-    const d = this.room!.drawing();
-    if (d) this.send(ws, { t: 'drawing', ...d });
+    const d = this.room!.drawing(this.seat(ws).pid ?? null);
+    if (!d || this.sent.get(ws) === d.drawId) return;
+    this.sent.set(ws, d.drawId);
+    this.send(ws, { t: 'drawing', ...d });
   }
 
   private send(ws: WebSocket, m: ServerMsg) {

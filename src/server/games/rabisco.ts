@@ -1,15 +1,16 @@
 import { clean, isClose, norm, sameWord } from '../../shared/text';
-import { DRAW_COLORS, DRAW_H, DRAW_W, DRAW_WIDTHS, type DrawOp, type RabiscoView, type Stroke } from '../../shared/types';
-import { DRAWABLE } from '../content';
+import type { RabiscoView, Stroke } from '../../shared/types';
+import { DRAW_THEMES } from '../content';
+import { applyDraw } from '../drawing';
 import { CHANGED, NOTHING, isIndex, shuffle, type Ctx, type Game } from '../game';
 
 const CHOOSE = 15_000, DRAWING = 80_000, END = 8_000;
-const MAX_STROKES = 600, MAX_POINTS = 24_000;
+const MAX_POINTS = 24_000;
 
 interface S {
   round: number; phase: RabiscoView['phase'];
   queue: string[]; drawer: string; drawId: number;
-  options: string[]; word: string;
+  theme: string; options: string[]; word: string;
   hints: number[]; hintsAt: number[];
   strokes: Stroke[]; points: number;
   correct: { pid: string; gain: number }[];
@@ -30,10 +31,12 @@ function nextTurn(ctx: Ctx, s: S) {
   // Quem está fora do ar vai para o fim da fila da volta.
   const i = Math.max(0, s.queue.findIndex((id) => ctx.players.find((p) => p.id === id)?.online));
   [s.drawer] = s.queue.splice(i, 1);
+  const names = Object.keys(DRAW_THEMES);
+  s.theme = DRAW_THEMES[ctx.theme] ? ctx.theme : names[Math.floor(ctx.rng() * names.length)];
   Object.assign(s, {
     phase: 'choose', drawId: s.drawId + 1, word: '', hints: [], hintsAt: [], strokes: [], points: 0,
     correct: [], feed: [], drawerGain: 0, endsAt: ctx.now + CHOOSE,
-    options: ctx.draw('desenhos', DRAWABLE, (x) => x, 3),
+    options: ctx.draw(`desenhos:${s.theme}`, DRAW_THEMES[s.theme], (x) => x, 3),
   });
   ctx.wake(s.endsAt);
 }
@@ -61,41 +64,8 @@ function allGuessed(ctx: Ctx, s: S) {
   return g.length > 0 && g.every((p) => s.correct.some((c) => c.pid === p.id));
 }
 
-const coord = (n: unknown, max: number) => (typeof n === 'number' && Number.isFinite(n) ? Math.max(0, Math.min(max, Math.round(n))) : null);
-
-function points(p: unknown): number[] | null {
-  if (!Array.isArray(p) || p.length < 2 || p.length % 2 || p.length > 400) return null;
-  const out = p.map((n, i) => coord(n, i % 2 ? DRAW_H : DRAW_W));
-  return out.includes(null) ? null : (out as number[]);
-}
-
-/** Aplica o traço e devolve a versão validada que será repassada à TV. */
-function applyDraw(s: S, op: DrawOp): DrawOp | null {
-  if (!op || typeof op !== 'object') return null;
-  if (op.op === 'clear') { s.strokes = []; s.points = 0; return { op: 'clear' }; }
-  if (op.op === 'undo') {
-    const gone = s.strokes.pop();
-    if (!gone) return null;
-    s.points -= gone.p.length / 2;
-    return { op: 'undo' };
-  }
-  const p = points(op.p);
-  if (!p || s.points + p.length / 2 > MAX_POINTS) return null;
-  if (op.op === 'start') {
-    if (s.strokes.length >= MAX_STROKES || !isIndex(op.c, DRAW_COLORS) || !isIndex(op.w, DRAW_WIDTHS)) return null;
-    s.strokes.push({ c: op.c, w: op.w, p });
-    s.points += p.length / 2;
-    return { op: 'start', c: op.c, w: op.w, p };
-  }
-  const cur = s.strokes[s.strokes.length - 1];
-  if (op.op !== 'pts' || !cur) return null;
-  cur.p.push(...p);
-  s.points += p.length / 2;
-  return { op: 'pts', p };
-}
-
-export const rabisco: Game<S> & { strokes(s: S): { drawId: number; strokes: Stroke[] } } = {
-  strokes: (s) => ({ drawId: s.drawId, strokes: s.strokes }),
+export const rabisco: Game<S> = {
+  sketch: (s, viewer) => (viewer === null || viewer === s.drawer ? { drawId: s.drawId, strokes: s.strokes } : null),
 
   start(ctx) {
     const s = { round: 0, queue: [], drawId: 0, seq: 0 } as unknown as S;
@@ -115,7 +85,7 @@ export const rabisco: Game<S> & { strokes(s: S): { drawId: number; strokes: Stro
     if (s.phase !== 'draw') return NOTHING;
 
     if (act.a === 'draw' && pid === s.drawer) {
-      const op = applyDraw(s, act.op);
+      const op = applyDraw(s, act.op, MAX_POINTS);
       return op ? { quiet: true, draw: { drawId: s.drawId, op } } : NOTHING;
     }
 
@@ -158,7 +128,7 @@ export const rabisco: Game<S> & { strokes(s: S): { drawId: number; strokes: Stro
   view(ctx, s, viewer): RabiscoView {
     const knows = s.phase === 'end' || (viewer !== null && (viewer === s.drawer || s.correct.some((c) => c.pid === viewer)));
     return {
-      id: 'rabisco', phase: s.phase, round: s.round, rounds: ctx.rounds, drawer: s.drawer, drawId: s.drawId,
+      id: 'rabisco', phase: s.phase, round: s.round, rounds: ctx.rounds, drawer: s.drawer, drawId: s.drawId, theme: s.theme,
       options: s.phase === 'choose' && viewer === s.drawer ? s.options : null,
       word: knows && s.word ? s.word : null,
       mask: Array.from(s.word).map((c, i) => (!norm(c) || s.hints.includes(i) || s.phase === 'end' ? c.toUpperCase() : null)),

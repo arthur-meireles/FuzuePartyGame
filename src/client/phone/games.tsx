@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { DRAW_COLORS, DRAW_H, DRAW_W, DRAW_WIDTHS, type DrawOp, type ForcaView, type ImpostorView, type RabiscoView, type RoomView, type StopView, type Stroke } from '../../shared/types';
+import { DRAW_COLORS, DRAW_H, DRAW_W, DRAW_WIDTHS, type DedoView, type DrawOp, type ForcaView, type ImpostorView, type RabiscoView, type RoomView, type StopView, type Stroke, type TelefoneView } from '../../shared/types';
 import { applyOp, type Session } from '../net';
-import { byId, nameOf } from '../ui/common';
+import { byId, nameOf, useSeconds } from '../ui/common';
 import { LOOK, Mascot, type Mood, type Pose } from '../ui/Mascot';
 import { norm } from '../../shared/text';
 import { paintStroke, repaint } from '../ui/paint';
@@ -23,7 +23,7 @@ function Send({ label, button, max, onSend, clear }: { label: string; button: st
 
 export function ForcaPad({ s, room, g }: Props<ForcaView>) {
   const [solving, setSolving] = useState(false);
-  if (g.phase === 'end') return <Wait room={room} title={g.solved ? 'Palavra descoberta!' : 'Boneco enforcado!'} text={g.cells.map((c) => c.ch).join('')} mood={g.solved ? 'feliz' : 'triste'} pose={g.solved ? 'festa' : 'caido'} />;
+  if (g.phase === 'end') return <Wait room={room} title={g.solved ? 'Palavra descoberta!' : 'Lá se foi, voando!'} text={g.cells.map((c) => c.ch).join('')} mood={g.solved ? 'feliz' : 'triste'} pose={g.solved ? 'festa' : 'caido'} />;
   const mine = g.turn === room.me;
   return <section class="pad">
     <h1 class="display">{mine ? 'Sua vez!' : `Vez de ${nameOf(room, g.turn)}`}</h1>
@@ -96,17 +96,23 @@ export function RabiscoPad({ s, room, g }: Props<RabiscoView>) {
     const gain = mine ? g.drawerGain : hit?.gain ?? 0;
     return <Wait room={room} title={`Era ${g.word}!`} text={`+${gain} pontos`} mood={gain ? 'feliz' : 'triste'} pose={gain ? 'festa' : 'caido'} />;
   }
-  if (mine) return <Pad s={s} g={g} />;
+  if (mine) return <Pad s={s} drawId={g.drawId} title={g.word ?? ''} endsAt={g.endsAt} note={g.correct.length ? `${g.correct.length} já acertaram` : ''} />;
   if (hit) return <Wait room={room} title="Acertou!" text={`+${hit.gain} pontos. Não conte a ninguém!`} pose="festa" />;
   return <section class="pad">
     <h1 class="display">O que é isso?</h1>
+    <p class="note">Tema: <b>{g.theme}</b></p>
     <p class="mini-word">{g.mask.map((c) => (c === ' ' ? '\u00a0\u00a0' : c ?? '_')).join(' ')}</p>
     <Send label="Seu palpite" button="Chutar" max={30} clear onSend={(text) => s.act({ a: 'guess', text })} />
     <Mascot kind={byId(room, room.me)!.avatar} mood="esperto" pose="cintura" class="hero" />
   </section>;
 }
 
-function Pad({ s, g }: { s: Session; g: RabiscoView }) {
+/**
+ * Prancheta na horizontal. Com o celular em pé, a tela inteira é girada por CSS:
+ * assim funciona mesmo com a rotação automática travada.
+ */
+function Pad({ s, drawId, title, endsAt, note, done }: { s: Session; drawId: number; title: string; endsAt: number; note?: string; done?: () => void }) {
+  const left = useSeconds(endsAt, s.skew);
   const cv = useRef<HTMLCanvasElement>(null);
   const strokes = useRef<Stroke[]>([]);
   const [color, setColor] = useState(0);
@@ -122,7 +128,7 @@ function Pad({ s, g }: { s: Session; g: RabiscoView }) {
   };
   useEffect(() => {
     const load = () => {
-      if (s.drawing.drawId === g.drawId) strokes.current = s.drawing.strokes.map((x) => ({ ...x, p: x.p.slice() }));
+      if (s.drawing.drawId === drawId) strokes.current = s.drawing.strokes.map((x) => ({ ...x, p: x.p.slice() }));
       if (cv.current) repaint(cv.current, strokes.current);
     };
     load();
@@ -134,7 +140,9 @@ function Pad({ s, g }: { s: Session; g: RabiscoView }) {
   const at = (e: PointerEvent): [number, number] => {
     const r = cv.current!.getBoundingClientRect();
     const f = (v: number, max: number) => Math.max(0, Math.min(max, Math.round(v * max)));
-    return [f((e.clientX - r.left) / r.width, DRAW_W), f((e.clientY - r.top) / r.height, DRAW_H)];
+    return innerHeight > innerWidth
+      ? [f((e.clientY - r.top) / r.height, DRAW_W), f((r.right - e.clientX) / r.width, DRAW_H)]
+      : [f((e.clientX - r.left) / r.width, DRAW_W), f((e.clientY - r.top) / r.height, DRAW_H)];
   };
   const down = (e: PointerEvent) => {
     if (pen.current) return;
@@ -163,16 +171,49 @@ function Pad({ s, g }: { s: Session; g: RabiscoView }) {
   const up = (e: PointerEvent) => { if (pen.current?.id === e.pointerId) { flush(); pen.current = null; } };
   const edit = (o: DrawOp) => { flush(); pen.current = null; op(o); repaint(cv.current!, strokes.current); };
 
-  return <section class="pad draw">
-    <h1 class="display">{g.word}</h1>
-    <canvas ref={cv} width={1000} height={750} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} />
+  return <section class="studio" aria-label="Prancheta">
     <div class="palette" role="group" aria-label="Cores">{DRAW_COLORS.map((c, i) => <button key={c} aria-label={i === DRAW_COLORS.length - 1 ? 'Borracha' : `Cor ${i + 1}`} aria-pressed={i === color} class={`${i === color ? 'on' : ''} ${i === DRAW_COLORS.length - 1 ? 'eraser' : ''}`} style={{ background: c }} onClick={() => setColor(i)} />)}</div>
+    <div class="middle">
+      <header><h1 class="display">{title}</h1>{note && <span>{note}</span>}<b class={left <= 10 ? 'panic' : ''}>{left}s</b></header>
+      <div class="sheetwrap"><canvas ref={cv} width={DRAW_W} height={DRAW_H} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} /></div>
+    </div>
     <div class="tools">
       {DRAW_WIDTHS.map((w, i) => <button key={w} aria-label={`Espessura ${i + 1}`} aria-pressed={i === width} class={i === width ? 'on' : ''} onClick={() => setWidth(i)}><i style={{ width: `${8 + i * 8}px`, height: `${8 + i * 8}px` }} /></button>)}
-      <button class="wide" onClick={() => edit({ op: 'undo' })}>Desfazer</button><button class="wide" onClick={() => edit({ op: 'clear' })}>Limpar</button>
+      <button aria-label="Desfazer" onClick={() => edit({ op: 'undo' })}><svg viewBox="0 0 24 24"><path d="M9 5L4 10l5 5M4 10h10a5 5 0 0 1 0 10h-3" /></svg></button>
+      <button aria-label="Limpar tudo" onClick={() => edit({ op: 'clear' })}><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" /></svg></button>
+      {done && <button class="go" onClick={() => { flush(); done(); }}>OK</button>}
     </div>
-    <p class="note">{g.correct.length ? `${g.correct.length} já acertaram` : 'Sem letras nem números, hein!'}</p>
   </section>;
+}
+
+export function TelefonePad({ s, room, g }: Props<TelefoneView>) {
+  const cv = useRef<HTMLCanvasElement>(null);
+  const guessing = g.phase === 'guess' && !g.ready.includes(room.me!);
+  useEffect(() => {
+    if (!guessing) return;
+    const paint = () => cv.current && repaint(cv.current, s.drawing.drawId === g.task?.drawId ? s.drawing.strokes : []);
+    paint();
+    return s.onDraw((o) => { if (!o) paint(); });
+  }, [guessing]);
+  if (g.show) {
+    const { pages, id, liked } = g.show, cur = pages[pages.length - 1];
+    if (cur.pid === room.me) return <Wait room={room} title="Essa é sua!" text={cur.likes ? `${cur.likes} ${cur.likes > 1 ? 'aplausos' : 'aplauso'}` : 'Olha a cara da turma…'} mood="esperto" pose="festa" />;
+    return <section class="pad center"><h1 class="display">Olho na TV!</h1><button class={`clap ${liked ? 'on' : ''}`} disabled={liked} onClick={() => s.act({ a: 'like', id })}><svg viewBox="0 0 40 36"><path d="M20 34C4 22 2 14 4 8c3-7 12-7 16 1 4-8 13-8 16-1 2 6 0 14-16 26z" /></svg>{liked ? 'Aplaudido!' : 'Gostei!'}</button><p class="note">Cada “gostei” dá pontos para quem fez.</p></section>;
+  }
+  if (g.ready.includes(room.me!)) return <Wait room={room} title="Enviado!" text={`Esperando a turma: ${g.ready.length} já foram.`} pose="festa" />;
+  const send = (text: string) => s.act({ a: 'write', text });
+  if (g.phase === 'draw') return <Pad s={s} drawId={g.task!.drawId} title={g.task!.prompt ?? ''} endsAt={g.endsAt} done={() => s.act({ a: 'ready' })} />;
+  if (g.phase === 'guess') return <section class="pad"><h1 class="display">O que é isso?</h1><canvas class="peekdraw" ref={cv} width={DRAW_W} height={DRAW_H} /><Send label="Parece…" button="Enviar" max={40} onSend={send} /></section>;
+  return <section class="pad"><h1 class="display">Invente uma frase!</h1><Send label="Escreva aqui" button="Enviar" max={40} onSend={send} /><p class="note">Exemplos: “jacaré de patins”, “pizza com medo”, “girafa no elevador”.</p><Mascot kind={byId(room, room.me)!.avatar} mood="esperto" pose="cintura" class="hero" /></section>;
+}
+
+export function DedoPad({ s, room, g }: Props<DedoView>) {
+  if (g.result) {
+    const n = g.result.gains[room.me!] ?? 0, me = g.result.winners.includes(room.me!);
+    return <Wait room={room} title={me ? 'É você!' : `+${n} pontos`} text={me ? `A turma apontou para você. +${n} pontos` : n ? 'Você votou com a maioria.' : 'A maioria pensou diferente.'} mood={me ? 'uau' : n ? 'feliz' : 'triste'} pose={n ? 'festa' : 'caido'} />;
+  }
+  return <section class="pad"><p class="note">Quem é mais provável de…</p><h1 class="display ask">{g.question}?</h1>
+    <div class="suspects-list compact">{room.players.map((p) => <button key={p.id} aria-pressed={g.myVote === p.id} class={g.myVote === p.id ? 'on' : ''} style={{ background: LOOK[p.avatar].color }} onClick={() => s.act({ a: 'vote', pid: p.id })}><Mascot bust kind={p.avatar} />{p.id === room.me ? 'Eu!' : p.name}</button>)}</div></section>;
 }
 
 export function ImpostorPad({ s, room, g }: Props<ImpostorView>) {

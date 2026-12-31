@@ -39,6 +39,7 @@ button:disabled { cursor: default; }
   padding: 0.75em 1.2em; box-shadow: 0 6px 0 var(--ink); transition: transform 0.08s, box-shadow 0.08s; line-height: 1.1;
 }
 .btn.red { background: var(--red); color: var(--cream); }
+.btn.green { background: var(--green); color: var(--cream); }
 .btn.yellow { background: var(--yellow); }
 .btn.plain { font-family: var(--body); font-weight: 800; font-size: 1rem; }
 .btn:active:not(:disabled) { transform: translateY(5px) scale(1.02, 0.95); box-shadow: 0 1px 0 var(--ink); }

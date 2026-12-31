@@ -1,6 +1,6 @@
 // Joga os quatro jogos pela interface: 1 TV + 8 celulares.
 // Uso: `npm run dev` em um terminal e `npm run test:e2e` em outro. Requer Playwright com Chromium.
-// ONLY=forca|stop|rabisco|impostor roda um jogo só, útil para paralelizar.
+// ONLY=forca|stop|rabisco|impostor|telefone|dedo roda um jogo só, útil para paralelizar.
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 const { chromium, devices } = createRequire(import.meta.url)('playwright');
@@ -47,7 +47,7 @@ try {
       await p.getByRole('button', { name: 'Entrar na sala' }).click();
     } else await p.goto(`${BASE}/s/${code}`);
     await p.getByLabel('Seu apelido').fill(NAMES[i]);
-    await p.locator('.avatars button:not(:disabled)').first().click();
+    await p.locator('.avatars button').nth([0, 11, 13, 8, 15, 10, 9, 12][i]).click();
     if (i === 1) await shot(p, '03-cel-entrada');
     await p.getByRole('button', { name: 'Entrar no fuzuê' }).click();
     await p.locator('.me').waitFor();
@@ -63,14 +63,22 @@ try {
   await sleep(1000); await shot(tv, '04-tv-sala'); await shot(host, '05-cel-anfitriao'); await shot(phones[3], '06-cel-espera');
   ok((await tv.locator('.cast .in').count()) === N, '8 mascotes na TV');
 
+  await tv.keyboard.press('ArrowRight'); await tv.locator('.poster', { hasText: 'Escreva antes' }).waitFor();
+  await tv.keyboard.press('ArrowLeft'); await tv.locator('.poster', { hasText: 'Uma letra' }).waitFor();
+  ok(true, 'setas do controle trocam o jogo');
+
   const start = async (name) => {
     await host.getByRole('button', { name: new RegExp(`^${name}`) }).click();
     await host.locator('.game.on', { hasText: name }).waitFor();
     await host.locator('.rounds button').first().click();
-    await sleep(300);
-    if (name === 'Impostor') await shot(tv, '07-tv-cartaz');
-    await host.getByRole('button', { name: 'Começar!' }).click();
-    await tv.locator('.hud').waitFor();
+    await tv.locator('.poster', { hasText: name === 'Rabisco' ? 'tema' : 'jogadores' }).waitFor();
+    if (name === 'Rabisco') { await host.getByLabel('Tema').selectOption('Animais'); await sleep(200); await shot(host, '07-cel-tema'); }
+    for (const [i, p] of phones.entries()) {
+      await p.getByRole('button', { name: 'Estou pronto!' }).click();
+      if (i === 4) { await sleep(500); await shot(tv, '08-tv-prontos'); await shot(p, '09-cel-pronto'); }
+    }
+    await tv.locator('.count').waitFor(); await sleep(400); await shot(tv, '09-tv-contagem');
+    await tv.locator('.strip').waitFor();
   };
   const quit = async () => {
     await host.getByRole('button', { name: 'Menu' }).click();
@@ -97,6 +105,16 @@ try {
   // Recarregar no meio da partida devolve a pessoa ao lugar.
   await phones[2].reload(); await phones[2].locator('.me').waitFor();
   ok((await phones[2].locator('.me strong').innerText()) === NAMES[2], 'recarregar volta ao mesmo jogador');
+  await shot(tv, '12-tv-forca-montando');
+  for (let k = 0; k < 40 && !(await tv.locator('.say', { hasText: /charada|voando/ }).count()); k++) {
+    const p = await find('.keyboard:not(.idle)'), tried = await p.locator('.keyboard .ok, .keyboard .no').allInnerTexts();
+    const l = [...'KWYXQZHJFGVBTRSNMLPDCUOIEA'].find((c) => !tried.includes(c));
+    await p.locator('.keyboard button', { hasText: new RegExp(`^${l}$`) }).click().catch(() => {});
+    await sleep(120);
+    if (k === 2) await shot(tv, '13-tv-forca-meio');
+  }
+  await sleep(2600); await shot(tv, '14-tv-forca-fim');
+  ok(true, 'forca: rodada vai até o fim');
   await quit();
   }
 
@@ -132,9 +150,9 @@ try {
     const d = await find('.options');
     if (turn === 0) { await sleep(2000); await shot(tv, '30-tv-escolha'); await shot(d, '31-cel-escolha'); }
     await d.locator('.options button').first().click();
-    await d.locator('.draw canvas').waitFor();
-    const word = (await d.locator('.draw h1').innerText()).trim();
-    const box = await d.locator('.draw canvas').boundingBox();
+    await d.locator('.studio canvas').waitFor();
+    const word = (await d.locator('.studio h1').innerText()).trim();
+    const box = await d.locator('.studio canvas').boundingBox();
     const at = (x, y) => [box.x + box.width * x, box.y + box.height * y];
     const strokes = turn === 0 ? 3 : 1;
     for (let k = 0; k < strokes; k++) {
@@ -163,7 +181,7 @@ try {
   await tv.locator('.podium').waitFor(); await sleep(1200);
   await shot(tv, '36-tv-podio'); await shot(host, '37-cel-podio');
   ok(true, 'rabisco: partida completa até o pódio');
-  await host.getByRole('button', { name: 'Escolher outro jogo' }).click();
+  await host.getByRole('button', { name: 'Trocar de jogo' }).click();
   }
 
   // ---- Impostor
@@ -203,8 +221,59 @@ try {
   await tv.locator('.tab.off').waitFor({ timeout: 10000 });
   await phones[1].getByRole('button', { name: 'Continuar' }).waitFor();
   ok(true, 'anfitrião caiu e o próximo assumiu');
-  await tv.reload(); await tv.locator('.hud').waitFor();
+  await tv.reload(); await tv.locator('.strip').waitFor();
   ok(true, 'TV recarrega e volta à partida');
+  }
+
+  // ---- Sem Fio: caderno completo
+  if (runs('telefone')) {
+  await start('Sem Fio');
+  const ideas = ['jacaré de patins', 'pizza com medo', 'girafa no elevador', 'gato astronauta', 'sapo rei', 'bolo gigante', 'peixe de óculos', 'robô na praia'];
+  const everyone = (fn) => Promise.all(phones.map(fn));
+  const draw = async (p, i) => {
+    await p.locator('.studio canvas').waitFor();
+    const b = await p.locator('.studio canvas').boundingBox();
+    for (let k = 0; k < 2; k++) {
+      await p.locator('.palette button').nth((i + k * 3) % 10).click(); await p.locator('.tools button').nth(k).click();
+      await p.mouse.move(b.x + b.width * 0.5, b.y + b.height * (0.3 + k * 0.3)); await p.mouse.down();
+      for (let a = 0; a <= 16; a++) await p.mouse.move(b.x + b.width * (0.5 + 0.2 * Math.sin(a / 2.5)), b.y + b.height * (0.35 + k * 0.3 - 0.12 * Math.cos(a / 2.5)));
+      await p.mouse.up();
+    }
+    if (i === 7) await shot(p, '51-cel-semfio-desenho');
+    if (i === 6) { // celular deitado: o traço tem de cair debaixo do dedo
+      const v = p.viewportSize(); await p.setViewportSize({ width: v.height, height: v.width }); await sleep(300);
+      const c = await p.locator('.studio canvas').boundingBox(), x = c.x + c.width * 0.85, y = c.y + c.height * 0.2;
+      await p.locator('.tools button').nth(2).click(); await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x + 2, y + 2); await p.mouse.up();
+      const hit = await p.locator('.studio canvas').evaluate((el) => el.getContext('2d').getImageData(el.width * 0.85, el.height * 0.2, 1, 1).data.slice(0, 3).join());
+      ok(hit !== '255,253,244', `prancheta deitada: traço no lugar certo (${hit})`);
+      await shot(p, '51b-cel-deitado'); await p.setViewportSize(v);
+    }
+    await p.getByRole('button', { name: 'OK' }).click();
+  };
+  await sleep(1500); await shot(tv, '50-tv-semfio');
+  await everyone(async (p, i) => { await p.getByLabel('Escreva aqui').fill(ideas[i]); await p.getByRole('button', { name: 'Enviar' }).click(); });
+  await everyone(draw);
+  await everyone(async (p, i) => { await p.getByLabel('Parece…').fill(ideas[(i + 3) % 8]); if (i === 2) { await sleep(300); await shot(p, '52-cel-semfio-palpite'); } await p.getByRole('button', { name: 'Enviar' }).click(); });
+  await everyone(draw);
+  await everyone(async (p, i) => { await p.getByLabel('Parece…').fill(ideas[(i + 5) % 8]); await p.getByRole('button', { name: 'Enviar' }).click(); });
+  await tv.locator('.telefone.show').waitFor(); await sleep(600); await shot(tv, '53-tv-semfio-inicio');
+  await (await find('.clap:not(:disabled)')).locator('.clap').click();
+  await tv.locator('.trail em').waitFor();
+  await host.getByRole('button', { name: 'Continuar' }).click(); await tv.locator('.pair').waitFor(); await sleep(3200);
+  const ink = await tv.locator('.easel canvas').evaluate((c) => { const x = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < x.length; i += 4) if (x[i] + x[i + 1] + x[i + 2] < 600) n++; return n; });
+  ok(ink > 1000, `sem fio: a TV refaz o desenho (${ink} px)`);
+  await shot(tv, '54-tv-semfio-desenho');
+  await host.getByRole('button', { name: 'Continuar' }).click(); await sleep(3200); await shot(tv, '55-tv-semfio-palpite');
+  await quit();
+  }
+
+  // ---- Dedo Duro
+  if (runs('dedo')) {
+  await start('Dedo Duro');
+  await sleep(2300);
+  for (const [i, p] of phones.entries()) { if (i === 3) await shot(p, '60-cel-dedo'); await p.locator('.suspects-list button').nth(i < 5 ? 2 : i).click(); }
+  await tv.locator('.dedo .say').waitFor(); await sleep(700); await shot(tv, '61-tv-dedo');
+  ok((await tv.locator('.dedo .win').count()) === 1, 'dedo duro: o mais votado aparece na TV');
   }
 
   ok(problems.length === 0, `sem erros no console ${problems.join(' | ')}`);

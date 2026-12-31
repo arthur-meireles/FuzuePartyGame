@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { AVATARS, GAMES, GAME_IDS, NAME_MAX, type AvatarId, type GameView, type RoomView } from '../../shared/types';
+import { AVATARS, GAMES, GAME_IDS, NAME_MAX, THEMES, type AvatarId, type GameView, type RoomView } from '../../shared/types';
 import { store, useSession, useWakeLock, type Session } from '../net';
-import { byId, nameOf, Star, useSeconds } from '../ui/common';
+import { byId, Star, useSeconds } from '../ui/common';
 import { LOOK, Mascot } from '../ui/Mascot';
-import { ForcaPad, ImpostorPad, RabiscoPad, StopPad } from './games';
+import { DedoPad, ForcaPad, ImpostorPad, RabiscoPad, StopPad, TelefonePad } from './games';
 
 const buzz = (ms: number | number[]) => { try { navigator.vibrate?.(ms); } catch { /* iPhone não vibra */ } };
 
@@ -70,11 +70,12 @@ function Left({ g, s }: { g: GameView; s: Session }) {
 }
 
 function LobbyPad({ s, room, host }: { s: Session; room: RoomView; host: boolean }) {
-  const me = byId(room, room.me)!, g = GAMES[room.gameId], online = room.players.filter((p) => p.online).length;
+  const me = byId(room, room.me)!, g = GAMES[room.gameId];
   if (!host) return <section class="pad center">
     <Mascot kind={me.avatar} pose="festa" class="hero" />
     <h1 class="display">Você está dentro!</h1>
-    <p>{nameOf(room, room.hostId)} está escolhendo o jogo.<br />Em cartaz: <b>{g.name}</b></p>
+    <p>Em cartaz: <b>{g.name}</b><br />{g.tagline}</p>
+    <ReadyButton s={s} room={room} />
   </section>;
   return <section class="pad">
     <h1 class="display">Escolha o jogo</h1>
@@ -82,8 +83,23 @@ function LobbyPad({ s, room, host }: { s: Session; room: RoomView; host: boolean
       onClick={() => s.send({ t: 'pick', gameId: id, rounds: GAMES[id].rounds.default })}><b>{GAMES[id].name}</b><span>{GAMES[id].tagline}</span></button>)}</div>
     <div class="rounds" role="group" aria-label={`Quantidade de ${g.rounds.label}`}><span>{g.rounds.label}</span>
       {g.rounds.options.map((n) => <button key={n} class={n === room.rounds ? 'on' : ''} aria-pressed={n === room.rounds} onClick={() => s.send({ t: 'pick', gameId: room.gameId, rounds: n })}>{n}</button>)}</div>
-    <button class="btn red push" disabled={online < g.min} onClick={() => s.send({ t: 'start' })}>{online < g.min ? `Faltam ${g.min - online} para jogar` : 'Começar!'}</button>
+    {room.gameId === 'rabisco' && <label class="theme">Tema<select value={room.theme} onChange={(e) => s.send({ t: 'pick', gameId: 'rabisco', rounds: room.rounds, theme: e.currentTarget.value })}>
+      {THEMES.map((t) => <option key={t}>{t}</option>)}</select></label>}
+    <ReadyButton s={s} room={room} />
   </section>;
+}
+
+/** Quando todos tocam aqui, a partida começa sozinha. */
+function ReadyButton({ s, room }: { s: Session; room: RoomView }) {
+  const on = room.players.filter((p) => p.online), min = GAMES[room.gameId].min, me = byId(room, room.me)!;
+  const waiting = on.filter((p) => !p.ready);
+  const note = room.startsAt ? 'Vai começar!'
+    : on.length < min ? `${GAMES[room.gameId].name} precisa de ${min} pessoas. Falta${min - on.length > 1 ? 'm' : ''} ${min - on.length}.`
+    : me.ready ? `Esperando ${waiting.length > 2 ? `${waiting.length} pessoas` : waiting.map((p) => p.name).join(' e ')}` : 'Quando todos estiverem prontos, começa sozinho.';
+  return <div class="readybox push">
+    <p class="note">{note}</p>
+    <button class={`btn ${me.ready ? 'green' : 'red'}`} aria-pressed={me.ready} onClick={() => s.send({ t: 'ready', on: !me.ready })}>{me.ready ? 'Pronto! ✓' : 'Estou pronto!'}</button>
+  </div>;
 }
 
 function PodiumPad({ s, room, host }: { s: Session; room: RoomView; host: boolean }) {
@@ -92,8 +108,9 @@ function PodiumPad({ s, room, host }: { s: Session; room: RoomView; host: boolea
     <Mascot kind={me.avatar} pose={won ? 'festa' : 'caido'} mood={won ? 'feliz' : 'triste'} class="hero" />
     <h1 class="display">{won ? 'Você venceu!' : r ? `${r.place}º lugar` : 'Fim de jogo'}</h1>
     {r && <p>{r.score} pontos{r.stars > 0 && <> · <Star /> +{r.stars}</>}</p>}
-    {host ? <><button class="btn red" onClick={() => s.send({ t: 'start' })}>Jogar de novo</button><button class="btn yellow" onClick={() => s.send({ t: 'lobby' })}>Escolher outro jogo</button></>
-      : <p>{nameOf(room, room.hostId)} decide o que vem agora.</p>}
+    <p><b>Mais uma de {GAMES[room.gameId].name}?</b></p>
+    <ReadyButton s={s} room={room} />
+    {host && <button class="btn yellow" onClick={() => s.send({ t: 'lobby' })}>Trocar de jogo</button>}
   </section>;
 }
 
@@ -101,14 +118,16 @@ function GamePad({ s, room, g, host }: { s: Session; room: RoomView; g: GameView
   const mine = (g.id === 'forca' && g.turn === room.me) || (g.id === 'impostor' && g.turn === room.me) || (g.id === 'rabisco' && g.phase === 'choose' && g.drawer === room.me);
   const was = useRef(false);
   useEffect(() => { if (mine && !was.current) buzz([80, 60, 80]); was.current = mine; }, [mine]);
-  const inside = g.id === 'forca' || g.id === 'rabisco' || (g.id === 'stop' ? g.mine !== null : g.role !== null);
+  const inside = g.id === 'forca' || g.id === 'rabisco' || (g.id === 'dedo' || (g.id === 'stop' ? g.mine !== null : g.id === 'telefone' ? g.plays : g.role !== null));
   return <>
     {!inside ? <section class="pad center"><Mascot kind={byId(room, room.me)!.avatar} pose="aceno" class="hero" /><h1 class="display">Quase lá!</h1><p>Você entra na próxima rodada.</p></section>
       : g.id === 'forca' ? <ForcaPad key={g.round} s={s} room={room} g={g} />
       : g.id === 'stop' ? <StopPad key={g.round} s={s} room={room} g={g} />
       : g.id === 'rabisco' ? <RabiscoPad key={g.drawId} s={s} room={room} g={g} />
+      : g.id === 'telefone' ? <TelefonePad key={`${g.round}${g.step}${g.phase}`} s={s} room={room} g={g} />
+      : g.id === 'dedo' ? <DedoPad key={g.round} s={s} room={room} g={g} />
       : <ImpostorPad key={g.round} s={s} room={room} g={g} />}
-    {g.phase === 'end' && host && <button class="btn yellow next" onClick={() => s.act({ a: 'next' })}>Continuar</button>}
+    {(g.phase === 'end' || g.phase === 'show') && host && <button class="btn yellow next" onClick={() => s.act({ a: 'next' })}>Continuar</button>}
   </>;
 }
 
@@ -120,6 +139,7 @@ function Menu({ s, room, host, close }: { s: Session; room: RoomView; host: bool
   return <div class="sheet" onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
     <div class="card" role="dialog" aria-label="Menu">
       <h2 class="display">Sala {room.code}</h2>
+      {host && room.phase !== 'playing' && room.players.filter((p) => p.online).length >= GAMES[room.gameId].min && ask('start', 'Começar sem esperar todos', () => s.send({ t: 'start' }))}
       {host && room.phase === 'playing' && ask('quit', 'Encerrar esta partida', () => s.send({ t: 'quit' }))}
       {host && room.players.filter((p) => p.id !== room.me).map((p) => ask(p.id, `Remover ${p.name}${p.online ? '' : ' (ausente)'}`, () => s.send({ t: 'kick', pid: p.id })))}
       {ask('leave', 'Sair da sala', () => s.send({ t: 'leave' }))}

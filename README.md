@@ -4,10 +4,12 @@ A TV mostra a sala; cada pessoa joga pelo próprio celular. Até 8 jogadores, se
 
 | Jogo | Mínimo | Como é |
 |---|---|---|
-| Forca | 2 | Uma letra por vez, e um chute da palavra inteira por rodada |
+| Forca | 2 | Uma letra por vez; cada erro monta a pessoa e, completa, os balões a levam embora |
 | Stop | 2 | Seis categorias, botão STOP e julgamento pela turma |
-| Rabisco | 2 | Um desenha no celular, os outros adivinham olhando a TV |
+| Rabisco | 2 | Um desenha no celular (na horizontal), os outros adivinham olhando a TV. Tem temas: animais, objetos, frutas… |
 | Impostor | 3 | Todos sabem a palavra, menos um |
+| Sem Fio | 3 | Telefone sem fio desenhado: frase, desenho, palpite… e a TV revela tudo |
+| Dedo Duro | 3 | “Quem é mais provável de…”: a turma vota em alguém |
 
 ## Publicar na Cloudflare pelo Git
 
@@ -26,7 +28,8 @@ Um deploy derruba as conexões por instantes; TV e celulares reconectam e a part
 
 1. Abra o endereço do site no navegador da TV e aperte **OK**. A TV é reconhecida sozinha; se não for, use `/tv`.
 2. Cada um aponta a câmera para o QR Code.
-3. Quem entrou primeiro é o anfitrião e escolhe o jogo no celular.
+3. O jogo é escolhido no celular do anfitrião (quem entrou primeiro) ou com as setas ◀ ▶ do controle da TV.
+4. Todos tocam em **Estou pronto!** e a partida começa sozinha. No fim, é só dar o pronto de novo ou trocar de jogo.
 
 TV lenta? Use **Efeitos: leves** na tela da sala. Se o navegador da TV for antigo demais, ligue um notebook por HDMI ou espelhe a tela.
 
@@ -44,7 +47,7 @@ npm run check      # tipos + testes + build + simulação de deploy
 
 | Quero… | Arquivo |
 |---|---|
-| Mudar palavras, desenhos ou categorias do Stop | `src/server/content.ts` |
+| Mudar palavras, temas de desenho, categorias do Stop ou perguntas | `src/server/content.ts` |
 | Mudar tempos e pontos | constantes no topo de `src/server/games/*.ts` |
 | Mudar nomes, textos e nº de rodadas | `GAMES` em `src/shared/types.ts` |
 | Mudar personagens e cenários | `src/client/ui/Mascot.tsx` e `Scene.tsx` |

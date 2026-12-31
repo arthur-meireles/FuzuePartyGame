@@ -1,13 +1,17 @@
 // Contrato entre servidor, TV e celulares.
 
-export const AVATARS = ['tomate', 'abacaxi', 'cacto', 'nuvem', 'cogumelo', 'radio', 'estrela', 'flor'] as const;
+export const AVATARS = ['tomate', 'abacaxi', 'cacto', 'nuvem', 'cogumelo', 'radio', 'estrela', 'flor',
+  'controle', 'cartucho', 'dado', 'fantasma', 'robo', 'cavaleiro', 'mago', 'monstrinho'] as const;
 export type AvatarId = (typeof AVATARS)[number];
 
-export const GAME_IDS = ['forca', 'stop', 'rabisco', 'impostor'] as const;
+export const GAME_IDS = ['forca', 'stop', 'rabisco', 'impostor', 'telefone', 'dedo'] as const;
 export type GameId = (typeof GAME_IDS)[number];
 
 export const MAX_PLAYERS = 8;
 export const NAME_MAX = 12;
+
+/** Temas do Rabisco; o primeiro sorteia um tema por desenho. */
+export const THEMES = ['Misturado', 'Animais', 'Objetos', 'Frutas e comidas', 'Natureza', 'Lugares e transportes', 'Brinquedos e esportes', 'Fantasia', 'Corpo e roupas'];
 
 export interface GameMeta {
   id: GameId;
@@ -21,7 +25,7 @@ export interface GameMeta {
 export const GAMES: Record<GameId, GameMeta> = {
   forca: {
     id: 'forca', name: 'Forca', tagline: 'Uma letra de cada vez', min: 2,
-    how: ['Na sua vez, escolha uma letra.', 'Sabe a palavra? Chute a qualquer hora.', 'Só há um chute por rodada!'],
+    how: ['Na sua vez, escolha uma letra.', 'Cada erro monta um pedaço da pessoa.', 'Completou? Os balões levam ela embora!'],
     rounds: { options: [3, 5, 8], default: 5, label: 'palavras' },
   },
   stop: {
@@ -36,8 +40,18 @@ export const GAMES: Record<GameId, GameMeta> = {
   },
   impostor: {
     id: 'impostor', name: 'Impostor', tagline: 'Alguém aqui não sabe de nada', min: 3,
-    how: ['Todos recebem a palavra, menos o impostor.', 'Cada um dá uma pista sem entregar demais.', 'Debatam e votem em quem está fingindo.'],
+    how: ['Todos recebem a palavra, menos o impostor.', 'Cada um dá uma pista, sem entregar demais.', 'Debatam e votem em quem está fingindo.'],
     rounds: { options: [2, 3, 5], default: 3, label: 'rodadas' },
+  },
+  telefone: {
+    id: 'telefone', name: 'Sem Fio', tagline: 'O telefone sem fio desenhado', min: 3,
+    how: ['Escreva uma frase maluca.', 'O próximo desenha, o outro adivinha…', 'No fim, a TV mostra a confusão toda.'],
+    rounds: { options: [1, 2, 3], default: 1, label: 'rodadas' },
+  },
+  dedo: {
+    id: 'dedo', name: 'Dedo Duro', tagline: 'Quem aqui faria isso?', min: 3,
+    how: ['Aparece uma situação na TV.', 'Aponte quem é mais provável.', 'Votou com a maioria? Pontos!'],
+    rounds: { options: [5, 8, 12], default: 8, label: 'perguntas' },
   },
 };
 
@@ -48,6 +62,7 @@ export interface PublicPlayer {
   score: number;
   stars: number;
   online: boolean;
+  ready: boolean;
 }
 
 export interface ForcaView {
@@ -99,6 +114,7 @@ export interface RabiscoView {
   round: number; rounds: number;
   drawer: string;
   drawId: number;
+  theme: string;
   options: string[] | null;
   word: string | null;
   mask: (string | null)[];
@@ -129,7 +145,36 @@ export interface ImpostorView {
   } | null;
 }
 
-export type GameView = ForcaView | StopView | RabiscoView | ImpostorView;
+export interface TelefoneView {
+  id: 'telefone';
+  phase: 'write' | 'draw' | 'guess' | 'show';
+  round: number; rounds: number;
+  endsAt: number;
+  step: number; steps: number;
+  ready: string[];
+  plays: boolean;
+  task: { prompt: string | null; drawId: number } | null;
+  show: {
+    id: number; book: number; books: number; owner: string;
+    /** Páginas já reveladas; `text` null é desenho. */
+    pages: { pid: string; text: string | null; likes: number }[];
+    drawId: number | null;
+    liked: boolean;
+  } | null;
+}
+
+export interface DedoView {
+  id: 'dedo';
+  phase: 'vote' | 'end';
+  round: number; rounds: number;
+  endsAt: number;
+  question: string;
+  voted: string[];
+  myVote: string | null;
+  result: { votes: { from: string; to: string }[]; winners: string[]; gains: Record<string, number> } | null;
+}
+
+export type GameView = ForcaView | StopView | RabiscoView | ImpostorView | TelefoneView | DedoView;
 
 export interface RoomView {
   code: string;
@@ -138,8 +183,11 @@ export interface RoomView {
   hostId: string | null;
   gameId: GameId;
   rounds: number;
+  theme: string;
   me: string | null;
   now: number;
+  /** Todos prontos: instante em que a partida começa sozinha. */
+  startsAt: number | null;
   game: GameView | null;
   podium: { pid: string; score: number; place: number; stars: number }[] | null;
 }
@@ -157,6 +205,8 @@ export type GameAction =
   | { a: 'guess'; text: string }
   | { a: 'clue'; text: string }
   | { a: 'vote'; pid: string }
+  | { a: 'write'; text: string }
+  | { a: 'like'; id: number }
   | { a: 'next' };
 
 export type ClientMsg =
@@ -165,7 +215,8 @@ export type ClientMsg =
   | { t: 'join'; name: string; avatar: AvatarId }
   | { t: 'leave' }
   | { t: 'kick'; pid: string }
-  | { t: 'pick'; gameId: GameId; rounds: number }
+  | { t: 'pick'; gameId: GameId; rounds: number; theme?: string }
+  | { t: 'ready'; on: boolean }
   | { t: 'start' }
   | { t: 'quit' }
   | { t: 'lobby' }
@@ -187,4 +238,4 @@ export const DRAW_COLORS = ['#1d1512', '#d8352a', '#ee7b30', '#f0b429', '#7aa63c
 export const DRAW_WIDTHS = [6, 14, 32];
 /** Coordenadas do desenho: inteiros de 0 a DRAW_W x DRAW_H. */
 export const DRAW_W = 1000;
-export const DRAW_H = 750;
+export const DRAW_H = 600;
