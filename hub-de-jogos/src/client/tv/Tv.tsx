@@ -1,0 +1,242 @@
+import qrcode from 'qrcode-generator';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { GAMES, MAX_PLAYERS, type GameView, type RoomView } from '../../shared/types';
+import { useSession, type Session } from '../net';
+import { LOGO_COLORS } from '../phone/Home';
+import { isMuted, music, play, setMuted, unlock } from '../sound';
+import { byId, Clock, Iris, Lettering, nameOf, Ribbon, Star } from '../ui/common';
+import { LOOK, Mascot } from '../ui/Mascot';
+import { Film, Scene } from '../ui/Scene';
+import { store } from '../net';
+import { ForcaTv, ImpostorTv, RabiscoTv, StopTv } from './games';
+
+const KEY = 'fuzue:tv';
+const saved = () => { try { return sessionStorage.getItem(KEY); } catch { return null; } };
+const save = (c: string | null) => { try { c ? sessionStorage.setItem(KEY, c) : sessionStorage.removeItem(KEY); } catch { /* sem armazenamento */ } };
+
+/** Palco fixo de 160x90 rem: tudo escala junto, de 720p a 4K. */
+function useStage() {
+  useEffect(() => {
+    const el = document.documentElement;
+    const fit = () => { el.style.fontSize = `${Math.min(innerWidth / 160, innerHeight / 90)}px`; };
+    el.classList.add('is-tv');
+    fit();
+    addEventListener('resize', fit);
+    return () => { removeEventListener('resize', fit); el.classList.remove('is-tv'); el.style.fontSize = ''; };
+  }, []);
+}
+
+export function Tv() {
+  useStage();
+  const [code, setCode] = useState(saved);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const open = async () => {
+    unlock();
+    setBusy(true); setErr('');
+    try {
+      const r = await fetch('/api/rooms', { method: 'POST' });
+      const d = (await r.json()) as { code?: string; error?: string };
+      if (d.code) { save(d.code); setCode(d.code); } else setErr(d.error ?? 'Algo deu errado.');
+    } catch { setErr('Sem conexão com o servidor.'); }
+    setBusy(false);
+  };
+  if (code) return <TvRoom key={code} code={code} reset={() => { save(null); setCode(null); }} />;
+  return <div class="tv">
+    <Scene name="palco" />
+    <div class="stage intro">
+      <p class="script">Senhoras e senhores, com vocês…</p>
+      <Lettering text="FUZUÊ" class="logo" colors={LOGO_COLORS} />
+      <button class="btn red big" autofocus onClick={open} disabled={busy}>{busy ? 'Abrindo as cortinas…' : 'Abrir a sala'}</button>
+      <p class="err" role="alert">{err}</p>
+      <div class="intro-cast">
+        <Mascot kind="cacto" pose="aceno" /><Mascot kind="flor" pose="festa" /><Mascot kind="radio" pose="cintura" mood="esperto" />
+        <Mascot kind="tomate" pose="festa" /><Mascot kind="cogumelo" pose="aceno" mood="uau" /><Mascot kind="abacaxi" pose="cintura" />
+      </div>
+    </div>
+    <Film /><Iris />
+  </div>;
+}
+
+function Toggles() {
+  const [m, setM] = useState(isMuted());
+  const [lite, setLite] = useState(document.documentElement.classList.contains('leve'));
+  return <div class="toggles">
+    <button onClick={() => { unlock(); setMuted(!m); setM(!m); }}>{m ? 'Som: desligado' : 'Som: ligado'}</button>
+    <button onClick={() => { document.documentElement.classList.toggle('leve', !lite); store.set('fuzue:leve', lite ? '0' : '1'); setLite(!lite); }}>{lite ? 'Efeitos: leves' : 'Efeitos: completos'}</button>
+  </div>;
+}
+
+function TvRoom({ code, reset }: { code: string; reset: () => void }) {
+  const s = useSession('tv', code);
+  const room = s?.room ?? null;
+  useSounds(room);
+  useEffect(() => {
+    // Recarregou a página: o som volta no primeiro toque no controle.
+    const f = () => { unlock(); if (roomRef.current && roomRef.current.phase !== 'playing') music(true); };
+    addEventListener('pointerdown', f, { once: true }); addEventListener('keydown', f, { once: true });
+    return () => { removeEventListener('pointerdown', f); removeEventListener('keydown', f); };
+  }, []);
+  const roomRef = useRef(room);
+  roomRef.current = room;
+
+  if (s?.status === 'gone') return <div class="tv"><Scene name="palco" /><div class="stage intro">
+    <Lettering text="FIM" class="logo" colors={LOGO_COLORS} /><p class="script">{s.goneReason}</p>
+    <button class="btn red big" autofocus onClick={reset}>Abrir outra sala</button></div><Film /></div>;
+  if (!s || !room) return <div class="tv"><Scene name="palco" /><div class="stage intro"><p class="script">Afinando a banda…</p></div><Film /></div>;
+
+  const scene = room.phase === 'playing' ? room.gameId : 'palco';
+  return <div class={`tv scene-${scene}`}>
+    <Scene name={scene} />
+    <div class="stage">
+      {room.phase === 'lobby' && <Lobby room={room} />}
+      {room.phase === 'podium' && <Podium room={room} />}
+      {room.phase === 'playing' && room.game && <Playing room={room} g={room.game} s={s} />}
+    </div>
+    {s.status === 'lost' && <div class="lost">Reconectando…</div>}
+    <Film />
+    <Iris key={`${room.phase}${scene}`} />
+  </div>;
+}
+
+function Qr({ url }: { url: string }) {
+  const d = useMemo(() => {
+    const q = qrcode(0, 'M');
+    q.addData(url);
+    q.make();
+    const n = q.getModuleCount();
+    let path = '';
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) path += `M${x} ${y}h1v1h-1z`;
+    return { n, path };
+  }, [url]);
+  return <svg class="qr" viewBox={`-3 -3 ${d.n + 6} ${d.n + 6}`} role="img" aria-label="QR Code para entrar" shape-rendering="crispEdges">
+    <rect x="-3" y="-3" width={d.n + 6} height={d.n + 6} fill="#fffdf4" /><path d={d.path} fill="#1d1512" />
+  </svg>;
+}
+
+function Lobby({ room }: { room: RoomView }) {
+  const g = GAMES[room.gameId], url = `${location.origin}/s/${room.code}`;
+  return <div class="lobby">
+    <Lettering text="FUZUÊ" class="logo small" colors={LOGO_COLORS} />
+    <section class="paper join">
+      <Qr url={url} />
+      <div>
+        <h2>Aponte a câmera</h2>
+        <p>ou entre em <b>{location.host}</b> com o código</p>
+        <div class="bigcode">{Array.from(room.code).map((c, i) => <b key={i}>{c}</b>)}</div>
+      </div>
+    </section>
+    <section class="paper poster" key={room.gameId}>
+      <p class="script">Em cartaz</p>
+      <Lettering text={g.name.toUpperCase()} class="title" colors={['#e2402f']} />
+      <p class="tag">{g.tagline}</p>
+      <ol>{g.how.map((h) => <li key={h}>{h}</li>)}</ol>
+      <p class="foot">{room.rounds} {room.rounds === 1 ? g.rounds.label.replace(/s$/, '') : g.rounds.label} · a partir de {g.min} jogadores</p>
+    </section>
+    <div class="cast">
+      {Array.from({ length: MAX_PLAYERS }, (_, i) => {
+        const p = room.players[i];
+        return p ? <figure key={p.id} class={`in ${p.online ? '' : 'off'}`}>
+          <Mascot kind={p.avatar} pose={(['aceno', 'festa', 'cintura', 'parado'] as const)[i % 4]} />
+          <figcaption style={{ background: LOOK[p.avatar].color }}>{p.name}{p.stars > 0 && <em><Star />{p.stars}</em>}</figcaption>
+          {p.id === room.hostId && <span class="hostmark">anfitrião</span>}
+        </figure> : <figure key={i} class="empty"><span>?</span></figure>;
+      })}
+    </div>
+    <p class="hint">{room.players.length === 0 ? 'Quem entrar primeiro comanda a festa' : `${nameOf(room, room.hostId)} escolhe o jogo no celular`}</p>
+    <Toggles />
+  </div>;
+}
+
+function Podium({ room }: { room: RoomView }) {
+  const rows = (room.podium ?? []).map((r) => ({ ...r, p: byId(room, r.pid)! })).filter((r) => r.p);
+  const top = rows.slice(0, 3), rest = rows.slice(3), order = [top[1], top[0], top[2]].filter(Boolean);
+  return <div class="podium">
+    <Lettering text="E O VENCEDOR É…" class="title" colors={['#fff8e4', '#f0b429']} />
+    <div class="blocks">
+      {order.map((r) => <div key={r.pid} class={`block p${r.place}`}>
+        <Mascot kind={r.p.avatar} pose={r.place === 1 ? 'festa' : 'aceno'} mood={r.place === 1 ? 'feliz' : 'esperto'} />
+        <div class="box" style={{ background: LOOK[r.p.avatar].color }}><b>{r.place}º</b><strong>{r.p.name}</strong><span>{r.score} pts</span>
+          <i>{Array.from({ length: r.stars }, (_, i) => <Star key={i} />)}</i></div>
+      </div>)}
+    </div>
+    <div class="rest">{rest.map((r) => <div key={r.pid} class="ticket"><Mascot bust kind={r.p.avatar} mood="triste" /><span>{r.place}º {r.p.name}</span><b>{r.score}</b></div>)}</div>
+    <p class="hint">{nameOf(room, room.hostId)} decide o que vem agora</p>
+  </div>;
+}
+
+const UNIT: Record<GameView['id'], string> = { forca: 'Palavra', stop: 'Letra', rabisco: 'Volta', impostor: 'Rodada' };
+
+/** Marca, no rodapé, de quem é a vez e quem já fez sua parte. */
+function marks(g: GameView): { turn: string | null; done: string[] } {
+  switch (g.id) {
+    case 'forca': return { turn: g.turn, done: [] };
+    case 'stop': return { turn: g.phase === 'write' ? g.stoppedBy : null, done: g.review ? g.review.ready : [] };
+    case 'rabisco': return { turn: g.drawer, done: g.correct.map((c) => c.pid) };
+    case 'impostor': return { turn: g.turn, done: g.phase === 'vote' ? g.voted : g.ready };
+  }
+}
+
+function Playing({ room, g, s }: { room: RoomView; g: GameView; s: Session }) {
+  const { turn, done } = marks(g);
+  return <div class="play">
+    <header class="hud">
+      <div class="sign"><Lettering text={GAMES[g.id].name.toUpperCase()} class="title" colors={['#f0b429']} /></div>
+      <Ribbon>{UNIT[g.id]} {g.round} de {g.rounds}</Ribbon>
+      <Clock endsAt={g.endsAt} skew={s.skew} onTick={(n) => { if (n > 0 && n <= 5 && g.phase !== 'end') play('tick'); }} />
+    </header>
+    <div class="arena">
+      {g.id === 'forca' && <ForcaTv g={g} room={room} />}
+      {g.id === 'stop' && <StopTv g={g} room={room} />}
+      {g.id === 'rabisco' && <RabiscoTv g={g} room={room} s={s} />}
+      {g.id === 'impostor' && <ImpostorTv g={g} room={room} />}
+    </div>
+    <footer class="strip">
+      {room.players.map((p) => <div key={p.id} class={`tab ${p.id === turn ? 'turn' : ''} ${p.online ? '' : 'off'}`} style={{ background: LOOK[p.avatar].color }}>
+        <Mascot bust kind={p.avatar} mood={!p.online ? 'triste' : p.id === turn ? 'uau' : 'feliz'} />
+        <div><strong>{p.name}</strong><b key={p.score}>{p.score}</b></div>
+        {done.includes(p.id) && <span class="check" aria-label="pronto">✓</span>}
+      </div>)}
+    </footer>
+    <Splash key={`${g.id}${g.round}`} text={`${UNIT[g.id].toUpperCase()} ${g.round}!`} />
+  </div>;
+}
+
+function Splash({ text }: { text: string }) {
+  const [on, set] = useState(true);
+  useEffect(() => { const t = setTimeout(() => set(false), 1900); return () => clearTimeout(t); }, []);
+  return on ? <div class="splash"><Lettering text={text} class="logo" colors={['#fff8e4', '#f0b429']} /></div> : null;
+}
+
+function useSounds(room: RoomView | null) {
+  const prev = useRef<RoomView | null>(null);
+  useEffect(() => {
+    const a = prev.current, b = room;
+    prev.current = b;
+    if (!b) return;
+    if (!a || a.phase !== b.phase) {
+      music(b.phase !== 'playing');
+      if (a) play(b.phase === 'podium' ? 'fanfare' : 'boing');
+      return;
+    }
+    if (b.players.length > a.players.length) return play('pop');
+    if (b.phase === 'lobby' && a.gameId !== b.gameId) return play('boing');
+    const g = a.game, h = b.game;
+    if (!g || !h) return;
+    if (g.id === 'forca' && h.id === 'forca') {
+      if (h.last && h.last.seq !== g.last?.seq) play(h.phase === 'end' ? (h.solved ? 'fanfare' : 'sting') : h.last.ok ? 'good' : 'bad');
+    } else if (g.id === 'stop' && h.id === 'stop') {
+      if (h.phase === 'draw' && g.phase !== 'draw') play('roll');
+      else if (h.stoppedBy && !g.stoppedBy) play('bell');
+      else if (h.phase !== g.phase || h.review?.cat !== g.review?.cat) play('boing');
+    } else if (g.id === 'rabisco' && h.id === 'rabisco') {
+      if (h.correct.length > g.correct.length) play('good');
+      else if (h.phase !== g.phase) play(h.phase === 'end' ? 'fanfare' : 'boing');
+      else if (h.feed.length && h.feed[h.feed.length - 1].seq !== g.feed[g.feed.length - 1]?.seq) play('pop');
+    } else if (g.id === 'impostor' && h.id === 'impostor') {
+      if (h.phase !== g.phase) play(h.phase === 'guess' || h.phase === 'vote' ? 'sting' : h.phase === 'end' ? 'fanfare' : 'boing');
+      else if (h.clues.length > g.clues.length || h.voted.length > g.voted.length) play('pop');
+    }
+  }, [room]);
+  useEffect(() => () => music(false), []);
+}

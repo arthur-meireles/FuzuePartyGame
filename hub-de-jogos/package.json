@@ -1,0 +1,32 @@
+{
+  "name": "hub-de-jogos",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite build && wrangler dev --ip 0.0.0.0 --port 8787",
+    "dev:ui": "vite",
+    "build": "tsc --noEmit && vite build",
+    "test": "vitest run",
+    "test:e2e": "node test/e2e.mjs",
+    "check": "tsc --noEmit && vitest run && vite build && wrangler deploy --dry-run",
+    "deploy": "npm run build && wrangler deploy"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@fontsource/chango": "^6.0.0",
+    "@fontsource/grandstander": "^6.0.2",
+    "@fontsource/oleo-script": "^6.0.0",
+    "preact": "^11.3.0",
+    "qrcode-generator": "^2.0.4"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261229.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.177.0"
+  }
+}

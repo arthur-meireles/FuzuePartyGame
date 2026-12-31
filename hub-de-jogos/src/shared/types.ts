@@ -1,0 +1,190 @@
+// Contrato entre servidor, TV e celulares.
+
+export const AVATARS = ['tomate', 'abacaxi', 'cacto', 'nuvem', 'cogumelo', 'radio', 'estrela', 'flor'] as const;
+export type AvatarId = (typeof AVATARS)[number];
+
+export const GAME_IDS = ['forca', 'stop', 'rabisco', 'impostor'] as const;
+export type GameId = (typeof GAME_IDS)[number];
+
+export const MAX_PLAYERS = 8;
+export const NAME_MAX = 12;
+
+export interface GameMeta {
+  id: GameId;
+  name: string;
+  tagline: string;
+  how: string[];
+  min: number;
+  rounds: { options: number[]; default: number; label: string };
+}
+
+export const GAMES: Record<GameId, GameMeta> = {
+  forca: {
+    id: 'forca', name: 'Forca', tagline: 'Uma letra de cada vez', min: 2,
+    how: ['Na sua vez, escolha uma letra.', 'Sabe a palavra? Chute a qualquer hora.', 'Só há um chute por rodada!'],
+    rounds: { options: [3, 5, 8], default: 5, label: 'palavras' },
+  },
+  stop: {
+    id: 'stop', name: 'Stop', tagline: 'Escreva antes que gritem', min: 2,
+    how: ['Sai uma letra: preencha as categorias.', 'Completou tudo? Aperte STOP!', 'Depois a turma julga as respostas.'],
+    rounds: { options: [2, 3, 5], default: 3, label: 'letras' },
+  },
+  rabisco: {
+    id: 'rabisco', name: 'Rabisco', tagline: 'Desenhe mal, adivinhe bem', min: 2,
+    how: ['Um desenha no celular e aparece na TV.', 'Os outros chutam o que é.', 'Quem acerta antes ganha mais.'],
+    rounds: { options: [1, 2, 3], default: 1, label: 'voltas' },
+  },
+  impostor: {
+    id: 'impostor', name: 'Impostor', tagline: 'Alguém aqui não sabe de nada', min: 3,
+    how: ['Todos recebem a palavra, menos o impostor.', 'Cada um dá uma pista sem entregar demais.', 'Debatam e votem em quem está fingindo.'],
+    rounds: { options: [2, 3, 5], default: 3, label: 'rodadas' },
+  },
+};
+
+export interface PublicPlayer {
+  id: string;
+  name: string;
+  avatar: AvatarId;
+  score: number;
+  stars: number;
+  online: boolean;
+}
+
+export interface ForcaView {
+  id: 'forca';
+  phase: 'turn' | 'end';
+  round: number; rounds: number;
+  category: string;
+  /** null = letra ainda escondida */
+  cells: { ch: string | null; missed?: boolean }[];
+  used: { l: string; ok: boolean }[];
+  errors: number; maxErrors: number;
+  turn: string | null;
+  endsAt: number;
+  solved: boolean;
+  canSolve: boolean;
+  last: { seq: number; pid: string; kind: 'letter' | 'solve' | 'timeout'; text: string; ok: boolean; gain: number } | null;
+}
+
+export interface StopView {
+  id: 'stop';
+  phase: 'draw' | 'write' | 'review' | 'end';
+  round: number; rounds: number;
+  letter: string;
+  cats: string[];
+  endsAt: number;
+  stoppedBy: string | null;
+  /** Quantas categorias cada um já preencheu. */
+  filled: Record<string, number>;
+  /** Só as próprias respostas durante a escrita. */
+  mine: string[] | null;
+  review: {
+    cat: number;
+    ready: string[];
+    answers: { pid: string; text: string; auto: boolean; votes: number; votedByMe: boolean; points: number }[];
+  } | null;
+  gains: Record<string, number>;
+}
+
+export interface Stroke { c: number; w: number; p: number[] }
+export type DrawOp =
+  | { op: 'start'; c: number; w: number; p: number[] }
+  | { op: 'pts'; p: number[] }
+  | { op: 'undo' }
+  | { op: 'clear' };
+
+export interface RabiscoView {
+  id: 'rabisco';
+  phase: 'choose' | 'draw' | 'end';
+  round: number; rounds: number;
+  drawer: string;
+  drawId: number;
+  options: string[] | null;
+  word: string | null;
+  mask: (string | null)[];
+  endsAt: number;
+  correct: { pid: string; gain: number }[];
+  feed: { seq: number; pid: string; text: string; ok: boolean }[];
+  drawerGain: number;
+}
+
+export interface ImpostorView {
+  id: 'impostor';
+  phase: 'reveal' | 'clues' | 'debate' | 'vote' | 'guess' | 'end';
+  round: number; rounds: number;
+  category: string;
+  endsAt: number;
+  playing: string[];
+  role: 'impostor' | 'crew' | null;
+  word: string | null;
+  ready: string[];
+  turn: string | null;
+  clues: { pid: string; text: string }[];
+  voted: string[];
+  myVote: string | null;
+  options: string[] | null;
+  result: {
+    impostor: string; word: string; caught: boolean; guess: string | null; stole: boolean;
+    votes: { from: string; to: string }[]; gains: Record<string, number>;
+  } | null;
+}
+
+export type GameView = ForcaView | StopView | RabiscoView | ImpostorView;
+
+export interface RoomView {
+  code: string;
+  phase: 'lobby' | 'playing' | 'podium';
+  players: PublicPlayer[];
+  hostId: string | null;
+  gameId: GameId;
+  rounds: number;
+  me: string | null;
+  now: number;
+  game: GameView | null;
+  podium: { pid: string; score: number; place: number; stars: number }[] | null;
+}
+
+/** Ações de jogo; cada módulo valida as suas. */
+export type GameAction =
+  | { a: 'letter'; l: string }
+  | { a: 'solve'; text: string }
+  | { a: 'draft'; answers: string[] }
+  | { a: 'stop'; answers: string[] }
+  | { a: 'challenge'; pid: string; cat: number }
+  | { a: 'ready' }
+  | { a: 'choose'; i: number }
+  | { a: 'draw'; op: DrawOp }
+  | { a: 'guess'; text: string }
+  | { a: 'clue'; text: string }
+  | { a: 'vote'; pid: string }
+  | { a: 'next' };
+
+export type ClientMsg =
+  | { t: 'hello'; role: 'tv' }
+  | { t: 'hello'; role: 'player'; token?: string }
+  | { t: 'join'; name: string; avatar: AvatarId }
+  | { t: 'leave' }
+  | { t: 'kick'; pid: string }
+  | { t: 'pick'; gameId: GameId; rounds: number }
+  | { t: 'start' }
+  | { t: 'quit' }
+  | { t: 'lobby' }
+  | { t: 'act'; act: GameAction };
+
+export type ServerMsg =
+  | { t: 'state'; room: RoomView }
+  | { t: 'need-join'; taken: AvatarId[]; full: boolean }
+  | { t: 'welcome'; id: string; token: string }
+  | { t: 'toast'; text: string; good?: boolean }
+  | { t: 'drawing'; drawId: number; strokes: Stroke[] }
+  | { t: 'draw'; drawId: number; op: DrawOp }
+  | { t: 'gone'; reason: string };
+
+/** Códigos de fechamento em que o cliente não deve reconectar. */
+export const CLOSE = { replaced: 4001, noRoom: 4004, kicked: 4005, abuse: 4008 } as const;
+
+export const DRAW_COLORS = ['#1d1512', '#d8352a', '#ee7b30', '#f0b429', '#7aa63c', '#2a9d8f', '#3f7fbf', '#7d5ba6', '#ec8fa0', '#8a5a3b', '#fffdf4'];
+export const DRAW_WIDTHS = [6, 14, 32];
+/** Coordenadas do desenho: inteiros de 0 a DRAW_W x DRAW_H. */
+export const DRAW_W = 1000;
+export const DRAW_H = 750;
