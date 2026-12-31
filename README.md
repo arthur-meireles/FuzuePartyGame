@@ -50,6 +50,8 @@ npm run check      # tipos + testes + build + simulação de deploy
 | Mudar palavras, temas de desenho, categorias do Stop ou perguntas | `src/server/content.ts` |
 | Mudar tempos e pontos | constantes no topo de `src/server/games/*.ts` |
 | Mudar nomes, textos e nº de rodadas | `GAMES` em `src/shared/types.ts` |
+| Mudar músicas (escritas como texto) | `src/client/songs.ts` |
+| Mudar efeitos e instrumentos | `src/client/sound.ts` |
 | Mudar personagens e cenários | `src/client/ui/Mascot.tsx` e `Scene.tsx` |
 
 **Novo jogo:** implemente `Game` (`src/server/game.ts`), registre em `REGISTRY` (`src/server/room.ts`) e em `GAMES`, e crie as telas da TV e do celular. Os testes de caos passam a cobri-lo sozinhos.

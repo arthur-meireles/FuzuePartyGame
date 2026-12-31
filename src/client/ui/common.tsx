@@ -27,9 +27,9 @@ function useFraction(n: number, endsAt: number) {
 const heat = (f: number, n: number) => (n <= 10 ? '#d8352a' : f < 0.5 ? '#f0b429' : '#7aa63c');
 
 /** Despertador vivo: o anel esvazia, os olhos seguem o tempo e ele entra em pânico no fim. */
-export function Clock({ endsAt, skew, onTick }: { endsAt: number; skew: number; onTick?: (n: number) => void }) {
+export function Clock({ endsAt, skew, onTick }: { endsAt: number; skew: number; onTick?: (n: number, total: number) => void }) {
   const n = useSeconds(endsAt, skew), f = useFraction(n, endsAt), panic = n <= 10, ring = 2 * Math.PI * 47;
-  useEffect(() => { onTick?.(n); }, [n]);
+  useEffect(() => { onTick?.(n, f ? Math.round(n / f) : 0); }, [n, endsAt]);
   const look = (n % 4 < 2 ? -1 : 1) * 2.5;
   return <div class={`clock ${panic ? 'panic' : ''}`} role="timer" aria-label={`${n} segundos`}>
     <svg viewBox="0 0 160 168" aria-hidden="true">

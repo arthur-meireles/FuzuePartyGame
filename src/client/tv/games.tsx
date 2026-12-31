@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { DedoView, ForcaView, ImpostorView, RabiscoView, RoomView, StopView, TelefoneView } from '../../shared/types';
-import { DRAW_H, DRAW_W } from '../../shared/types';
+import { DRAW_H, DRAW_W, SHAPE } from '../../shared/types';
 import type { Session } from '../net';
+import { play } from '../sound';
 import { byId, Clock, Lettering, nameOf, Ribbon } from '../ui/common';
 import { CREAM, INK, LOOK, Mascot } from '../ui/Mascot';
 import { ctx2d, paintStroke, repaint } from '../ui/paint';
@@ -145,6 +146,7 @@ export function RabiscoTv({ g, room, s }: { g: RabiscoView; room: RoomView; s: S
     paint();
     let redo = 0;
     const off = s.onDraw((op) => {
+      if (op) play(op.op === 'undo' || op.op === 'clear' ? 'zip' : op.op === 'start' && op.k === SHAPE.fill ? 'splash' : op.op === 'start' && op.k ? 'stamp' : 'scratch');
       const list = s.drawing.strokes, last = list[list.length - 1], c = cv.current && ctx2d(cv.current);
       if (!op || op.op === 'clear' || op.op === 'undo' || !last || !c) {
         // Vários "desfazer" seguidos viram um redesenho só.
