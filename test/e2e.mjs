@@ -29,9 +29,9 @@ const shot = async (p, name) => { if (SHOTS) await p.screenshot({ path: `${SHOTS
 
 let phones = [];
 try {
-  await tv.goto(`${BASE}/tv`);
+  await tv.goto(BASE);
   await sleep(1200); await shot(tv, '01-tv-intro');
-  await tv.getByRole('button', { name: 'Abrir a sala' }).click();
+  await tv.keyboard.press('Enter'); // só o OK do controle, sem mouse
   await tv.locator('.bigcode').waitFor();
   const code = (await tv.locator('.bigcode').innerText()).replace(/\s/g, '');
   ok(/^[A-Z]{4}$/.test(code), `sala criada: ${code}`);

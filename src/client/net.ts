@@ -171,3 +171,17 @@ export function useSession(role: 'tv' | 'player', code: string): Session | null 
   }, [role, code]);
   return s;
 }
+
+/** Mantém a tela acesa durante a partida, onde o navegador permite. */
+export function useWakeLock() {
+  useEffect(() => {
+    let lock: WakeLockSentinel | null = null, dead = false;
+    const get = async () => {
+      if (document.visibilityState !== 'visible') return;
+      try { const l = await navigator.wakeLock?.request('screen'); if (dead) void l?.release(); else lock = l; } catch { /* bateria fraca ou sem suporte */ }
+    };
+    void get();
+    document.addEventListener('visibilitychange', get);
+    return () => { dead = true; document.removeEventListener('visibilitychange', get); void lock?.release(); };
+  }, []);
+}

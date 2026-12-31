@@ -1,25 +1,11 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { AVATARS, GAMES, GAME_IDS, NAME_MAX, type AvatarId, type GameView, type RoomView } from '../../shared/types';
-import { store, useSession, type Session } from '../net';
+import { store, useSession, useWakeLock, type Session } from '../net';
 import { byId, nameOf, Star, useSeconds } from '../ui/common';
 import { LOOK, Mascot } from '../ui/Mascot';
 import { ForcaPad, ImpostorPad, RabiscoPad, StopPad } from './games';
 
 const buzz = (ms: number | number[]) => { try { navigator.vibrate?.(ms); } catch { /* iPhone não vibra */ } };
-
-/** Mantém a tela acesa durante a partida, onde o navegador permite. */
-function useWakeLock() {
-  useEffect(() => {
-    let lock: WakeLockSentinel | null = null, dead = false;
-    const get = async () => {
-      if (document.visibilityState !== 'visible') return;
-      try { const l = await navigator.wakeLock?.request('screen'); if (dead) void l?.release(); else lock = l; } catch { /* bateria fraca ou sem suporte */ }
-    };
-    void get();
-    document.addEventListener('visibilitychange', get);
-    return () => { dead = true; document.removeEventListener('visibilitychange', get); void lock?.release(); };
-  }, []);
-}
 
 export function Phone({ code, home }: { code: string; home: () => void }) {
   const s = useSession('player', code);

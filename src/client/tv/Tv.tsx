@@ -1,7 +1,7 @@
 import qrcode from 'qrcode-generator';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { GAMES, MAX_PLAYERS, type GameView, type RoomView } from '../../shared/types';
-import { useSession, type Session } from '../net';
+import { useSession, useWakeLock, type Session } from '../net';
 import { LOGO_COLORS } from '../phone/Home';
 import { isMuted, music, play, setMuted, unlock } from '../sound';
 import { byId, Clock, Iris, Lettering, nameOf, Ribbon, Star } from '../ui/common';
@@ -26,8 +26,9 @@ function useStage() {
   }, []);
 }
 
-export function Tv() {
+export function Tv({ join }: { join: () => void }) {
   useStage();
+  useWakeLock();
   const [code, setCode] = useState(saved);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -48,7 +49,8 @@ export function Tv() {
       <p class="script">Senhoras e senhores, com vocês…</p>
       <Lettering text="FUZUÊ" class="logo" colors={LOGO_COLORS} />
       <button class="btn red big" autofocus onClick={open} disabled={busy}>{busy ? 'Abrindo as cortinas…' : 'Abrir a sala'}</button>
-      <p class="err" role="alert">{err}</p>
+      <p class="err" role="alert">{err || 'Aperte OK no controle para começar'}</p>
+      <button class="aslink" onClick={join}>Quero jogar neste aparelho</button>
       <div class="intro-cast">
         <Mascot kind="cacto" pose="aceno" /><Mascot kind="flor" pose="festa" /><Mascot kind="radio" pose="cintura" mood="esperto" />
         <Mascot kind="tomate" pose="festa" /><Mascot kind="cogumelo" pose="aceno" mood="uau" /><Mascot kind="abacaxi" pose="cintura" />

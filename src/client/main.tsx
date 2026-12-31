@@ -15,13 +15,19 @@ import { Home } from './phone/Home';
 
 if (store.get('fuzue:leve') === '1' || reducedMotion()) document.documentElement.classList.add('leve');
 
+/** TV ou tela grande sem toque: abre direto o palco, para ninguém digitar "/tv" no controle remoto. */
+function looksLikeTv() {
+  if (/\b(smart-?tv|tizen|web0s|webos|hbbtv|netcast|bravia|google ?tv|android ?tv|aft[a-z]+|crkey|viera|roku)\b/i.test(navigator.userAgent)) return true;
+  return innerWidth >= 900 && innerWidth > innerHeight && !matchMedia('(pointer: coarse)').matches;
+}
+
 function App() {
   const [path, set] = useState(location.pathname);
   const go = (to: string) => { history.pushState(null, '', to); set(to); };
   onpopstate = () => set(location.pathname);
   const room = /^\/s\/([a-z]{4})\/?$/i.exec(path);
-  if (/^\/tv\/?$/.test(path)) return <Tv />;
-  if (room) return <Phone key={room[1]} code={room[1].toUpperCase()} home={() => go('/')} />;
+  if (/^\/tv\/?$/.test(path) || (path === '/' && looksLikeTv())) return <Tv join={() => go('/entrar')} />;
+  if (room) return <Phone key={room[1]} code={room[1].toUpperCase()} home={() => go('/entrar')} />;
   return <Home go={go} />;
 }
 render(<App />, document.getElementById('app')!);

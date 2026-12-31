@@ -39,6 +39,8 @@
 .intro { text-align: center; padding-top: 14rem; }
 .intro .script { font-size: 4.4rem; margin-bottom: 1.5rem; }
 .intro .err { margin-top: 2.5rem; min-height: 1.3em; }
+.tv .intro .err { color: var(--ink); }
+.aslink { position: absolute; right: 3rem; top: 9rem; background: rgba(29, 21, 18, 0.75); color: var(--cream); border: 0; border-radius: 99rem; font-size: 1.6rem; padding: 0.5em 1.1em; }
 .intro-cast { position: absolute; bottom: 4rem; left: 20rem; right: 20rem; display: grid; grid-template-columns: repeat(6, 1fr); grid-gap: 1rem; }
 
 .ribbon { display: inline-block; position: relative; z-index: 0; background: var(--red); color: var(--cream); border: 0.45rem solid var(--ink); font-family: var(--display); font-size: 2.8rem; padding: 0.35em 1.1em; }

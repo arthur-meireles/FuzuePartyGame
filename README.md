@@ -14,8 +14,8 @@ A TV mostra a sala; cada pessoa joga pelo próprio celular. Até 8 jogadores, se
 1. No painel da Cloudflare: **Workers & Pages → Create → Import a repository** e escolha este repositório.
 2. Preencha:
    - **Project name:** `hub-de-jogos` (precisa ser igual ao `name` do `wrangler.jsonc`)
-   - **Production branch:** a branch que contém esta pasta
-   - **Root directory:** `hub-de-jogos` (deixe vazio se a pasta virar um repositório próprio)
+   - **Production branch:** a branch com este código
+   - **Root directory:** vazio
    - **Build command:** `npm run build`
    - **Deploy command:** `npx wrangler deploy`
 3. Cada push nessa branch publica uma nova versão. Não há segredo nem variável para configurar.
@@ -24,7 +24,7 @@ Um deploy derruba as conexões por instantes; TV e celulares reconectam e a part
 
 ## Jogar
 
-1. Abra `https://<seu-endereço>/tv` na TV e clique em **Abrir a sala**.
+1. Abra o endereço do site no navegador da TV e aperte **OK**. A TV é reconhecida sozinha; se não for, use `/tv`.
 2. Cada um aponta a câmera para o QR Code.
 3. Quem entrou primeiro é o anfitrião e escolhe o jogo no celular.
 
