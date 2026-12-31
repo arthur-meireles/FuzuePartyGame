@@ -15,7 +15,7 @@ A TV mostra a sala; cada pessoa joga pelo próprio celular. Até 8 jogadores, se
 
 1. No painel da Cloudflare: **Workers & Pages → Create → Import a repository** e escolha este repositório.
 2. Preencha:
-   - **Project name:** `hub-de-jogos` (precisa ser igual ao `name` do `wrangler.jsonc`)
+   - **Project name:** `fuzuepartygame` (precisa ser igual ao `name` do `wrangler.jsonc`)
    - **Production branch:** a branch com este código
    - **Root directory:** vazio
    - **Build command:** `npm run build`

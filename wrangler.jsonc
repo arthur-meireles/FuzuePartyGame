@@ -1,8 +1,11 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "hub-de-jogos",
+  "name": "fuzuepartygame",
   "main": "src/server/worker.ts",
   "compatibility_date": "2026-12-01",
+  // Endereço *.workers.dev ligado; prévias por versão não funcionam com Durable Objects.
+  "workers_dev": true,
+  "preview_urls": false,
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
