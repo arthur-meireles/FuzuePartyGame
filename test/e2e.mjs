@@ -46,8 +46,8 @@ try {
       await p.getByLabel('Código que aparece na TV').fill(code.toLowerCase());
       await p.getByRole('button', { name: 'Entrar na sala' }).click();
     } else await p.goto(`${BASE}/s/${code}`);
-    await p.getByLabel('Seu apelido').fill(NAMES[i]);
-    await p.locator('.avatars button').nth([0, 11, 13, 8, 15, 10, 9, 12][i]).click();
+    await p.getByLabel('Olá, meu nome é').fill(NAMES[i]);
+    await p.locator('.heads button').nth([0, 11, 13, 8, 15, 10, 9, 12][i]).click();
     if (i === 1) await shot(p, '03-cel-entrada');
     await p.getByRole('button', { name: 'Entrar no fuzuê' }).click();
     await p.locator('.me').waitFor();
@@ -156,13 +156,35 @@ try {
     const at = (x, y) => [box.x + box.width * x, box.y + box.height * y];
     const strokes = turn === 0 ? 3 : 1;
     for (let k = 0; k < strokes; k++) {
-      if (turn === 0) { await d.locator('.palette button').nth([1, 4, 6][k]).click(); await d.locator('.tools button').nth(k).click(); }
+      if (turn === 0) { await d.locator('.palette button').nth([3, 9, 13][k]).click(); await d.locator('.sizes button').nth(k).click(); }
       await d.mouse.move(...at(0.2 + k * 0.25, 0.5)); await d.mouse.down();
       for (let a = 0; a <= 24; a++) await d.mouse.move(...at(0.3 + k * 0.2 - 0.12 * Math.cos(a / 3.8), 0.5 - 0.28 * Math.sin(a / 3.8)));
       await d.mouse.up();
     }
     const others = phones.filter((p) => p !== d);
     if (turn === 0) {
+      // Ferramentas: círculo fechado + balde têm de sair iguais no celular e na TV.
+      const use = (n) => d.getByRole('button', { name: n, exact: true }).click();
+      const px = (page, sel, u, v) => page.locator(sel).evaluate((c, [a, b]) => [...c.getContext('2d').getImageData(c.width * a, c.height * b, 1, 1).data.slice(0, 3)].join(), [u, v]);
+      const both = async (u, v) => { await sleep(350); return [await px(d, '.studio canvas', u, v), await px(tv, '.easel canvas', u, v)]; };
+      const drag = async (a, b) => { await d.mouse.move(...at(...a)); await d.mouse.down(); await d.mouse.move(...at(...b), { steps: 4 }); await d.mouse.up(); };
+      const spot = d.viewportSize().height > d.viewportSize().width ? (u, v) => [1 - v, u] : (u, v) => [u, v];
+      await use('Limpar tudo'); await use('Preto'); await use('Espessura 2'); await use('Círculo');
+      await drag(spot(0.2, 0.2), spot(0.6, 0.8));
+      await use('Balde de tinta'); await use('Roxo'); await d.mouse.click(...at(...spot(0.4, 0.5)));
+      const purple = '125,91,166', paper = '255,253,244';
+      ok((await both(0.4, 0.5)).every((c) => c === purple), 'balde: pinta por dentro no celular e na TV');
+      ok((await both(0.9, 0.9)).every((c) => c === paper), 'balde: a tinta não vaza');
+      await use('Desfazer'); ok((await both(0.4, 0.5)).every((c) => c === paper), 'desfazer tira a tinta');
+      await use('Refazer'); ok((await both(0.4, 0.5)).every((c) => c === purple), 'refazer devolve a tinta');
+      await use('Borracha'); await use('Espessura 3'); await drag(spot(0.35, 0.5), spot(0.45, 0.5));
+      ok((await both(0.4, 0.5)).every((c) => c === paper), 'borracha apaga');
+      await use('Conta-gotas'); await d.mouse.click(...at(...spot(0.4, 0.3)));
+      ok((await d.locator('.palette .on').getAttribute('aria-label')) === 'Roxo', 'conta-gotas pega a cor');
+      await use('Desfazer');
+      await use('Retângulo cheio'); await use('Laranja'); await drag(spot(0.6, 0.44), spot(0.72, 0.56));
+      await use('Linha reta'); await use('Marrom'); await drag(spot(0.35, 0.78), spot(0.33, 0.95)); await drag(spot(0.45, 0.78), spot(0.47, 0.95));
+      await use('Círculo cheio'); await use('Preto'); await drag(spot(0.48, 0.32), spot(0.52, 0.39)); await use('Lápis');
       await sleep(400);
       const ink = await tv.locator('.easel canvas').evaluate((c) => { const x = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < x.length; i += 4) if (x[i + 2] < 200) n++; return n; });
       ok(ink > 5000, `rabisco: desenho chegou à TV (${ink} px)`);
@@ -234,7 +256,7 @@ try {
     await p.locator('.studio canvas').waitFor();
     const b = await p.locator('.studio canvas').boundingBox();
     for (let k = 0; k < 2; k++) {
-      await p.locator('.palette button').nth((i + k * 3) % 10).click(); await p.locator('.tools button').nth(k).click();
+      await p.locator('.palette button').nth((i + k * 3) % 10).click(); await p.locator('.sizes button').nth(k).click();
       await p.mouse.move(b.x + b.width * 0.5, b.y + b.height * (0.3 + k * 0.3)); await p.mouse.down();
       for (let a = 0; a <= 16; a++) await p.mouse.move(b.x + b.width * (0.5 + 0.2 * Math.sin(a / 2.5)), b.y + b.height * (0.35 + k * 0.3 - 0.12 * Math.cos(a / 2.5)));
       await p.mouse.up();
@@ -243,12 +265,12 @@ try {
     if (i === 6) { // celular deitado: o traço tem de cair debaixo do dedo
       const v = p.viewportSize(); await p.setViewportSize({ width: v.height, height: v.width }); await sleep(300);
       const c = await p.locator('.studio canvas').boundingBox(), x = c.x + c.width * 0.85, y = c.y + c.height * 0.2;
-      await p.locator('.tools button').nth(2).click(); await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x + 2, y + 2); await p.mouse.up();
+      await p.locator('.sizes button').nth(2).click(); await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x + 2, y + 2); await p.mouse.up();
       const hit = await p.locator('.studio canvas').evaluate((el) => el.getContext('2d').getImageData(el.width * 0.85, el.height * 0.2, 1, 1).data.slice(0, 3).join());
       ok(hit !== '255,253,244', `prancheta deitada: traço no lugar certo (${hit})`);
       await shot(p, '51b-cel-deitado'); await p.setViewportSize(v);
     }
-    await p.getByRole('button', { name: 'OK' }).click();
+    await p.getByRole('button', { name: 'Pronto!' }).click();
   };
   await sleep(1500); await shot(tv, '50-tv-semfio');
   await everyone(async (p, i) => { await p.getByLabel('Escreva aqui').fill(ideas[i]); await p.getByRole('button', { name: 'Enviar' }).click(); });

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { AVATARS, GAMES, GAME_IDS, NAME_MAX, THEMES, type AvatarId, type GameView, type RoomView } from '../../shared/types';
 import { store, useSession, useWakeLock, type Session } from '../net';
-import { byId, Star, useSeconds } from '../ui/common';
+import { byId, Lettering, MiniClock, Star } from '../ui/common';
+import { GameArt } from '../ui/icons';
 import { LOOK, Mascot } from '../ui/Mascot';
 import { DedoPad, ForcaPad, ImpostorPad, RabiscoPad, StopPad, TelefonePad } from './games';
 
@@ -23,28 +24,41 @@ export function Phone({ code, home }: { code: string; home: () => void }) {
 function Join({ s }: { s: Session }) {
   const [name, setName] = useState(store.get('fuzue:nome') ?? '');
   const [want, setWant] = useState<AvatarId | null>((store.get('fuzue:avatar') as AvatarId) ?? null);
+  const drag = useRef<number | null>(null);
   const free = AVATARS.filter((a) => !s.taken.includes(a));
   const avatar = want && free.includes(want) ? want : free[0];
   if (s.full) return <main class="phone center"><Mascot kind="cacto" mood="triste" pose="caido" /><p class="script">A sala está cheia!</p><p>Já tem 8 pessoas jogando. Assim que vagar um lugar, ele aparece aqui.</p></main>;
-  return <main class="phone">
+  const turn = (d: number) => { setWant(free[(free.indexOf(avatar) + d + free.length) % free.length]); buzz(15); };
+  const dice = () => { const rest = free.filter((a) => a !== avatar); if (rest.length) setWant(rest[Math.floor(Math.random() * rest.length)]); buzz([20, 30, 20]); };
+  return <main class="phone dressing" style={{ '--tone': LOOK[avatar].color, '--shade': LOOK[avatar].dark }}>
     <form class="signup" onSubmit={(e) => {
       e.preventDefault();
       store.set('fuzue:nome', name.trim());
       store.set('fuzue:avatar', avatar);
       s.send({ t: 'join', name, avatar });
     }}>
-      <h1 class="display">Quem é você?</h1>
-      <Mascot key={avatar} kind={avatar} pose="aceno" class="hero" />
-      <label class="sr" for="name">Seu apelido</label>
-      <input id="name" value={name} maxLength={NAME_MAX} placeholder="Seu apelido" autocomplete="off" onInput={(e) => setName(e.currentTarget.value)} />
-      <div class="avatars" role="radiogroup" aria-label="Personagem">
-        {AVATARS.map((a) => <button type="button" key={a} role="radio" aria-checked={a === avatar} aria-label={LOOK[a].name} disabled={!free.includes(a)} class={a === avatar ? 'on' : ''}
-          style={{ background: a === avatar ? LOOK[a].color : undefined }} onClick={() => setWant(a)}><Mascot bust kind={a} /></button>)}
+      <h1><Lettering text="QUEM É VOCÊ?" colors={['#fff8e4', '#f0b429']} /></h1>
+      <div class="mirror" onPointerDown={(e) => { drag.current = e.clientX; }}
+        onPointerUp={(e) => { const d = drag.current === null ? 0 : e.clientX - drag.current; drag.current = null; if (Math.abs(d) > 40) turn(d < 0 ? 1 : -1); }}
+        onPointerCancel={() => { drag.current = null; }}>
+        <div class="porthole" />
+        <Mascot key={avatar} kind={avatar} pose="festa" class="hero" />
+        <button type="button" class="spin l" aria-label="Personagem anterior" onClick={() => turn(-1)}><Chevron /></button>
+        <button type="button" class="spin r" aria-label="Próximo personagem" onClick={() => turn(1)}><Chevron /></button>
+        <button type="button" class="dice" aria-label="Sortear personagem" onClick={dice}><svg viewBox="0 0 48 48"><g transform="rotate(-12 24 24)"><rect x="7" y="7" width="34" height="34" rx="9" fill="#fff8e4" stroke="#1d1512" stroke-width="4" />{[[16, 16], [32, 16], [24, 24], [16, 32], [32, 32]].map(([x, y]) => <circle key={`${x}${y}`} cx={x} cy={y} r="3.6" fill="#d8352a" />)}</g></svg></button>
+        <p class="ribbon who"><span>{LOOK[avatar].name}</span></p>
       </div>
+      <div class="heads" role="radiogroup" aria-label="Personagem">
+        {AVATARS.map((a) => <button type="button" key={a} role="radio" aria-checked={a === avatar} aria-label={LOOK[a].name} disabled={!free.includes(a)} class={a === avatar ? 'on' : ''}
+          onClick={() => setWant(a)}><Mascot bust kind={a} /></button>)}
+      </div>
+      <div class="nametag"><label for="name">Olá, meu nome é</label>
+        <input id="name" value={name} maxLength={NAME_MAX} placeholder="Seu apelido" autocomplete="off" enterkeyhint="go" onInput={(e) => setName(e.currentTarget.value)} /></div>
       <button class="btn red" disabled={!name.trim()}>Entrar no fuzuê</button>
     </form>
   </main>;
 }
+const Chevron = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3l9 9-9 9" /></svg>;
 
 function Seat({ s, room }: { s: Session; room: RoomView }) {
   const me = byId(room, room.me)!, host = room.hostId === me.id;
@@ -53,7 +67,7 @@ function Seat({ s, room }: { s: Session; room: RoomView }) {
     <header class="me" style={{ background: LOOK[me.avatar].color }}>
       <Mascot bust kind={me.avatar} />
       <strong>{me.name}</strong>
-      {room.game && <Left g={room.game} s={s} />}
+      {room.game && <MiniClock endsAt={room.game.endsAt} skew={s.skew} />}
       <b>{room.phase === 'lobby' ? <><Star />{me.stars}</> : `${me.score} pts`}</b>
       <button class="dots" aria-label="Menu" onClick={() => setMenu(true)}>≡</button>
     </header>
@@ -62,11 +76,6 @@ function Seat({ s, room }: { s: Session; room: RoomView }) {
     {room.phase === 'playing' && room.game && <GamePad s={s} room={room} g={room.game} host={host} />}
     {menu && <Menu s={s} room={room} host={host} close={() => setMenu(false)} />}
   </main>;
-}
-
-function Left({ g, s }: { g: GameView; s: Session }) {
-  const n = useSeconds(g.endsAt, s.skew);
-  return <span class={`left ${n <= 10 ? 'panic' : ''}`}>{n}s</span>;
 }
 
 function LobbyPad({ s, room, host }: { s: Session; room: RoomView; host: boolean }) {
@@ -80,7 +89,7 @@ function LobbyPad({ s, room, host }: { s: Session; room: RoomView; host: boolean
   return <section class="pad">
     <h1 class="display">Escolha o jogo</h1>
     <div class="games">{GAME_IDS.map((id) => <button key={id} class={`game g-${id} ${id === room.gameId ? 'on' : ''}`} aria-pressed={id === room.gameId}
-      onClick={() => s.send({ t: 'pick', gameId: id, rounds: GAMES[id].rounds.default })}><b>{GAMES[id].name}</b><span>{GAMES[id].tagline}</span></button>)}</div>
+      onClick={() => s.send({ t: 'pick', gameId: id, rounds: GAMES[id].rounds.default })}><GameArt id={id} /><b>{GAMES[id].name}</b><span>{GAMES[id].tagline}</span></button>)}</div>
     <div class="rounds" role="group" aria-label={`Quantidade de ${g.rounds.label}`}><span>{g.rounds.label}</span>
       {g.rounds.options.map((n) => <button key={n} class={n === room.rounds ? 'on' : ''} aria-pressed={n === room.rounds} onClick={() => s.send({ t: 'pick', gameId: room.gameId, rounds: n })}>{n}</button>)}</div>
     {room.gameId === 'rabisco' && <label class="theme">Tema<select value={room.theme} onChange={(e) => s.send({ t: 'pick', gameId: 'rabisco', rounds: room.rounds, theme: e.currentTarget.value })}>

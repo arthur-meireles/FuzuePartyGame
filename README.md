@@ -6,7 +6,7 @@ A TV mostra a sala; cada pessoa joga pelo próprio celular. Até 8 jogadores, se
 |---|---|---|
 | Forca | 2 | Uma letra por vez; cada erro monta a pessoa e, completa, os balões a levam embora |
 | Stop | 2 | Seis categorias, botão STOP e julgamento pela turma |
-| Rabisco | 2 | Um desenha no celular (na horizontal), os outros adivinham olhando a TV. Tem temas: animais, objetos, frutas… |
+| Rabisco | 2 | Um desenha no celular (na horizontal), com lápis, borracha, balde, formas e conta-gotas; os outros adivinham olhando a TV. Tem temas: animais, objetos, frutas… |
 | Impostor | 3 | Todos sabem a palavra, menos um |
 | Sem Fio | 3 | Telefone sem fio desenhado: frase, desenho, palpite… e a TV revela tudo |
 | Dedo Duro | 3 | “Quem é mais provável de…”: a turma vota em alguém |
@@ -58,7 +58,8 @@ npm run check      # tipos + testes + build + simulação de deploy
 
 - Cada sala é um Durable Object que guarda o estado e fala por WebSocket. O servidor decide tudo; segredos (palavra, papel, respostas) só vão para quem pode vê-los.
 - Toda fase tem prazo, controlado por alarme: a partida anda mesmo se alguém sumir.
-- Salas paradas por 3 horas são apagadas. São guardados só apelido, personagem e pontos.
+- Nada fica guardado: a sala é um ponto de encontro temporário, isolado das outras, e se apaga 10 minutos depois que a TV e os celulares saem (ou após 3 horas parada). Enquanto existe, tem só apelido, personagem, pontos e o jogo em andamento. Não há banco de dados, conta nem histórico.
+- A sala não roda dentro da TV porque navegadores de TV não aceitam conexões de outros aparelhos; por isso é preciso internet.
 - Limites: 8 jogadores por sala, criação de salas e conexões limitadas por IP, tamanho e ritmo de mensagens controlados.
 
 Fontes Chango, Grandstander e Oleo Script (licença OFL). Personagens, cenários, música e sons são originais.

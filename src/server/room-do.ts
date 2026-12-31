@@ -6,7 +6,8 @@ import type { Env } from './worker';
 
 interface Seat { role: 'new' | 'tv' | 'player'; pid?: string }
 
-const EXPIRE = 3 * 60 * 60 * 1000;
+/** Nada fica guardado: a sala some 10 min depois de todos saírem, ou após 3 h parada. */
+const EMPTY = 10 * 60 * 1000, EXPIRE = 3 * 60 * 60 * 1000;
 const MAX_SOCKETS = 24, MAX_MSG = 8_192, MAX_PER_SEC = 45;
 
 /** Uma sala = um Durable Object. Cuida de conexões, relógio e gravação; as regras ficam em Room. */
@@ -30,12 +31,14 @@ export class RoomDO extends DurableObject<Env> {
       // Depois de um deploy as conexões somem sem aviso: refaz a presença do zero.
       const on = new Set(ctx.getWebSockets().map((w) => this.seat(w).pid));
       for (const p of s.players) p.online = on.has(p.id);
+      if (!on.size) s.emptyAt ??= Date.now();
     });
   }
 
   async create(code: string): Promise<boolean> {
     if (this.room) return false;
     this.room = new Room(Room.fresh(code, Date.now()));
+    this.room.s.emptyAt = Date.now();
     await this.save();
     return true;
   }
@@ -48,6 +51,7 @@ export class RoomDO extends DurableObject<Env> {
     server.serializeAttachment({ role: 'new' } satisfies Seat);
     if (!this.room) server.close(CLOSE.noRoom, 'sala inexistente');
     else if (this.ctx.getWebSockets().length > MAX_SOCKETS) server.close(CLOSE.abuse, 'conexoes demais');
+    else if (this.room.s.emptyAt) { this.room.s.emptyAt = null; await this.save(); }
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -123,6 +127,10 @@ export class RoomDO extends DurableObject<Env> {
 
   private async gone(ws: WebSocket) {
     const { pid } = this.seat(ws);
+    if (this.room && !this.room.s.emptyAt && !this.ctx.getWebSockets().some((w) => w !== ws)) {
+      this.room.s.emptyAt = Date.now();
+      await this.save();
+    }
     if (!pid || !this.room || this.socketsOf(pid).some((w) => w !== ws)) return;
     if (this.room.setOnline(pid, false)) await this.publish();
   }
@@ -131,7 +139,7 @@ export class RoomDO extends DurableObject<Env> {
     this.alarmAt = null;
     const room = this.room;
     if (!room) return;
-    if (Date.now() - room.s.lastActive >= EXPIRE) {
+    if (Date.now() >= this.expiry(room.s)) {
       for (const w of this.ctx.getWebSockets()) {
         this.send(w, { t: 'gone', reason: 'A sala ficou parada e foi encerrada.' });
         w.close(CLOSE.noRoom, 'expirou');
@@ -159,11 +167,13 @@ export class RoomDO extends DurableObject<Env> {
     this.saveTimer ??= setTimeout(() => { this.saveTimer = null; void this.save(); }, 2_000);
   }
 
+  private expiry(s: RoomState) { return Math.min(s.lastActive + EXPIRE, s.emptyAt ? s.emptyAt + EMPTY : Infinity); }
+
   private async schedule() {
-    const s = this.room!.s, expire = s.lastActive + EXPIRE;
+    const s = this.room!.s, expire = this.expiry(s);
     // Só remarca a expiração quando ela venceria cedo demais, para poupar gravações.
-    const want = s.wakeAt ?? expire;
-    if (this.alarmAt !== null && (s.wakeAt === null ? this.alarmAt > Date.now() + 60_000 && this.alarmAt <= expire : this.alarmAt === want)) return;
+    const want = Math.min(s.wakeAt ?? Infinity, expire);
+    if (this.alarmAt !== null && (s.wakeAt === null && !s.emptyAt ? this.alarmAt > Date.now() + 60_000 && this.alarmAt <= expire : this.alarmAt === want)) return;
     this.alarmAt = want;
     await this.ctx.storage.setAlarm(want);
   }

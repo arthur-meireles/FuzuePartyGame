@@ -5,6 +5,7 @@ import { useSession, useWakeLock, type Session } from '../net';
 import { LOGO_COLORS } from '../phone/Home';
 import { isMuted, music, play, setMuted, unlock } from '../sound';
 import { byId, Clock, Iris, Lettering, Ribbon, Star, useSeconds } from '../ui/common';
+import { GameArt } from '../ui/icons';
 import { LOOK, Mascot } from '../ui/Mascot';
 import { Film, Scene } from '../ui/Scene';
 import { store } from '../net';
@@ -160,6 +161,7 @@ function Lobby({ room, s }: { room: RoomView; s: Session }) {
     <button class="arrow prev" aria-label="Jogo anterior" onClick={() => turn(-1)}>‹</button>
     <button class="arrow nextg" aria-label="Próximo jogo" onClick={() => turn(1)}>›</button>
     <section class="paper poster" key={room.gameId}>
+      <GameArt id={room.gameId} />
       <p class="script">Em cartaz · {GAME_IDS.indexOf(room.gameId) + 1} de {GAME_IDS.length}</p>
       <Lettering text={g.name.toUpperCase()} class="title" colors={['#e2402f']} />
       <p class="tag">{g.tagline}</p>
@@ -232,8 +234,8 @@ function Playing({ room, g, s }: { room: RoomView; g: GameView; s: Session }) {
       {g.id === 'impostor' && <ImpostorTv g={g} room={room} />}
     </div>
     <footer class="strip">
-      {room.players.map((p) => <div key={p.id} class={`tab ${p.id === turn ? 'turn' : ''} ${p.online ? '' : 'off'}`} style={{ background: LOOK[p.avatar].color }}>
-        <Mascot bust kind={p.avatar} mood={!p.online ? 'triste' : p.id === turn ? 'uau' : 'feliz'} />
+      {room.players.map((p) => <div key={p.id} class={`tab ${p.id === turn ? 'turn' : ''} ${p.online ? '' : 'off'}`}>
+        <i class="medal" style={{ background: LOOK[p.avatar].color }}><Mascot bust kind={p.avatar} mood={!p.online ? 'triste' : p.id === turn ? 'uau' : 'feliz'} /></i>
         <div><strong>{p.name}</strong><b key={p.score}>{p.score}</b></div>
         {done.includes(p.id) && <span class="check" aria-label="pronto">✓</span>}
       </div>)}
